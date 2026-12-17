@@ -1,0 +1,50 @@
+# Publishes a release's DMG to GitHub Packages (ghcr.io) as an OCI artifact:
+#   ghcr.io/bhattyash32/mouse-control:<version>  and  :latest
+# Runs when a release is published, or by hand for an existing release tag.
+name: Package
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to package (for example v0.1.0)
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/mouse-control
+    steps:
+      - name: Download the release DMG and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.dmg' -p '*.dmg.sha256'
+          sha256sum -c ./*.dmg.sha256
+          ls -l
+
+      - uses: oras-project/setup-oras@v1
+
+      - name: Push to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${TAG#v}"
+          DMG=$(ls ./*.dmg | head -1); DMG=${DMG#./}
+          echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          oras push "$IMAGE:$VERSION,latest" \
+            --artifact-type application/vnd.mousecontrol.dmg \
+            --annotation "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --annotation "org.opencontainers.image.description=Mouse Control $VERSION for the Razer Basilisk V3 Pro (macOS DMG)" \
+            --annotation "org.opencontainers.image.licenses=NOASSERTION" \
+            --annotation "org.opencontainers.image.version=$VERSION" \
+            "$DMG:application/x-apple-diskimage" \
+            "$DMG.sha256:text/plain"
