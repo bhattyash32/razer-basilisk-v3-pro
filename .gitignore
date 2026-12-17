@@ -8,4 +8,4 @@ probe/hid-read/*
 !probe/hid-read/main.swift
 probe/rk-read
 *.zip
-.claude/settings.local.json
+.claude/

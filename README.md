@@ -28,6 +28,31 @@ These screenshots are from demo mode (`?demo`), which uses a simulated mouse.
 - **Switch profile by app**: changes the profile when you switch to another app.
 - **Menu bar**: battery level and current DPI. It starts at login in the background.
 
+## Connections
+
+| Connection | Supported |
+|---|---|
+| **HyperSpeed wireless dongle** | ✓ Yes |
+| **Bluetooth** | ✓ Yes, through the Mouse Control app |
+| **USB cable (wired)** | ✗ Not yet. The mouse charges over the cable, but the app can't reach its settings that way. Use the dongle or Bluetooth. |
+
+What each connection can change:
+
+| Feature | Dongle | Bluetooth |
+|---|---|---|
+| Battery level and charging | ✓ | ✓ |
+| DPI stages (5 stages, active stage) and sleep timer | ✓ | ✓ |
+| Current DPI, adding or removing a stage, polling rate | ✓ | — |
+| Scroll wheel (scroll mode, acceleration, Smart Reel) | ✓ | — |
+| Button remapping and Hypershift | all profiles | profile 1 only |
+| Brightness per zone | all profiles | profile 1 only |
+| Lighting colour (static or spectrum) | ✓ | all profiles |
+| Create or delete profiles | ✓ | — |
+| Make a profile active | with the button under the mouse | ✓ |
+| Switch profile by app | copies the profile's DPI, brightness and buttons into the live settings (not colours; lost when the mouse restarts) | real profile switch |
+| Back up and restore profiles | ✓ (colours not included) | ✓ (with colours) |
+| Battery and DPI in the menu bar | ✓ | ✓ (DPI of profile 1) |
+
 ## Install
 
 1. Download [`release/Mouse Control.dmg`](release/Mouse%20Control.dmg) and open it.

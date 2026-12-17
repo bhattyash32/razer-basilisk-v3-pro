@@ -73,7 +73,9 @@ Chrome, Edge or Brave instead; there the browser talks to the dongle itself and 
 
 ### Bluetooth vs. dongle
 
-| | Dongle (HyperSpeed) / USB | Bluetooth (through the app) |
+A USB cable connection isn't supported yet (the cable only charges the mouse); use the dongle or Bluetooth.
+
+| | Dongle (HyperSpeed) | Bluetooth (through the app) |
 |---|---|---|
 | DPI stages, sleep timer | ✓ | ✓ |
 | Current DPI, add/remove stage, polling rate, scroll wheel | ✓ | — |
