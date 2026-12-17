@@ -5,6 +5,19 @@ A small Mac app that replaces Razer Synapse for the **Basilisk V3 Pro**. It work
 
 > Not affiliated with or endorsed by Razer. Use at your own risk. It never sends firmware, bootloader or reset commands.
 
+![Buttons](docs/screenshots/buttons.png)
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/performance.png" alt="Sensitivity: DPI stages and polling rate"></td>
+    <td><img src="docs/screenshots/lighting.png" alt="Lighting per zone"></td>
+    <td><img src="docs/screenshots/profiles.png" alt="Profiles and backup"></td>
+  </tr>
+  <tr><td align="center">Sensitivity</td><td align="center">Lighting</td><td align="center">Profiles</td></tr>
+</table>
+
+These screenshots are from demo mode (`?demo`), which uses a simulated mouse.
+
 ## What it does
 
 - **Buttons**: remap any button, including Hypershift (second layer) mappings.
