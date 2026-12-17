@@ -1,0 +1,17 @@
+{
+  "name": "razer-control",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types src/protocol.test.ts && node --experimental-strip-types src/profiles.test.ts && node --experimental-strip-types src/ble.test.ts && node --experimental-strip-types src/backup.test.ts && node --experimental-strip-types src/usbbridge.test.ts"
+  },
+  "devDependencies": {
+    "@types/w3c-web-hid": "^1.0.7",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}

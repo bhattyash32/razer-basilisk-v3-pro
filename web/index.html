@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mouse Control</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <div class="shell" id="app" data-connected="false">
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <div class="devname" id="devname">Mouse Control</div>
+          <div class="devsub" id="devsub">Not connected</div>
+        </div>
+      </div>
+
+      <div class="profile-switch" id="profile-switch">
+        <button class="prof-btn" id="prof-btn" aria-haspopup="menu" aria-expanded="false">
+          <span class="prof-dot" id="prof-dot"></span>
+          <span><span class="prof-label">Editing</span> <strong id="prof-name">Profile 1</strong></span>
+          <span class="badge active" id="prof-active" hidden>Active</span>
+          <span class="chev" aria-hidden="true">▾</span>
+        </button>
+        <div class="menu" id="prof-menu" role="menu" hidden></div>
+      </div>
+
+      <div class="top-actions">
+        <div class="battery" id="battery" title="Battery">
+          <span class="batt-icon"><span id="batt-fill"></span></span>
+          <span id="batt-pct">—</span>
+        </div>
+        <button class="icon-btn" id="refresh" title="Read everything from the mouse again" aria-label="Refresh">⟳</button>
+        <button class="ghost" id="connect">Connect</button>
+      </div>
+    </header>
+
+    <nav class="sidenav" aria-label="Sections">
+      <button data-view="buttons" title="Buttons"><span class="ni" aria-hidden="true">◉</span><span class="nl">Buttons</span></button>
+      <button data-view="performance" title="Sensitivity"><span class="ni" aria-hidden="true">◎</span><span class="nl">Sensitivity</span></button>
+      <button data-view="lighting" title="Lighting"><span class="ni" aria-hidden="true">✦</span><span class="nl">Lighting</span></button>
+      <button data-view="power" title="Power &amp; wheel"><span class="ni" aria-hidden="true">⚡</span><span class="nl">Power &amp; wheel</span></button>
+      <button data-view="profiles" title="Profiles"><span class="ni" aria-hidden="true">▤</span><span class="nl">Profiles</span></button>
+      <button data-view="apps" title="Apps"><span class="ni" aria-hidden="true">⇄</span><span class="nl">Apps</span></button>
+      <span class="spacer"></span>
+      <button data-view="device" title="Device"><span class="ni" aria-hidden="true">ⓘ</span><span class="nl">Device</span></button>
+    </nav>
+
+    <main class="content">
+      <div id="banner" class="banner" hidden></div>
+
+      <!-- Shown until a mouse is connected -->
+      <section class="welcome" id="welcome">
+        <div class="welcome-art" id="welcome-art"></div>
+        <h1>Connect your mouse</h1>
+        <p class="muted">Basilisk V3 Pro through its wireless dongle or USB cable. Chrome will ask you to pick the device.<br>On Bluetooth? Open this page through the Mouse Control app, then click Connect.</p>
+        <div class="welcome-actions">
+          <button id="welcome-connect" class="big">Connect</button>
+          <a class="link" href="?demo">Try the demo (no mouse needed)</a>
+        </div>
+      </section>
+
+      <section class="welcome" id="asleep" hidden>
+        <div class="welcome-art" id="asleep-art"></div>
+        <h1>Mouse not responding</h1>
+        <p class="muted">The dongle is connected, but the mouse isn't answering it.<br>
+          Turn the mouse on, set the switch underneath to <b>HyperSpeed</b>, and move it to wake it.</p>
+        <div class="welcome-actions"><button id="asleep-retry" class="big">Try again</button>
+          <button id="asleep-bt" class="link">Mouse is on Bluetooth? Connect over Bluetooth</button></div>
+      </section>
+
+      <section class="view" data-view="buttons">
+        <header class="view-head">
+          <h2>Buttons</h2>
+          <p class="muted">Click a button on the mouse to change what it does.</p>
+        </header>
+        <div id="buttons"></div>
+      </section>
+
+      <section class="view" data-view="performance">
+        <header class="view-head">
+          <h2>Sensitivity</h2>
+          <p class="muted">The DPI button under the wheel cycles through these stages.</p>
+        </header>
+        <div class="dpi-hero">
+          <div>
+            <div class="eyebrow">Current DPI</div>
+            <div class="hero-num" id="dpi-now">—</div>
+          </div>
+          <div class="stage-dots" id="stage-dots"></div>
+        </div>
+        <div class="stages" id="stages"></div>
+        <div class="stage-tools">
+          <button id="stage-add" class="ghost small-btn usb-only">+ Add stage</button>
+          <button id="stage-remove" class="ghost small-btn usb-only">Remove last</button>
+          <label class="toggle small"><input type="checkbox" id="xy-split"><span></span>Separate X and Y</label>
+          <span class="spacer"></span>
+          <button data-apply="stages">Save stages</button>
+        </div>
+        <p class="status" data-status="dpi"></p>
+        <p class="bt-only muted small">Over Bluetooth you can change the five stage values and which stage is active. Adding or removing stages and setting the DPI directly need the HyperSpeed dongle.</p>
+        <details class="more usb-only">
+          <summary>Set the current DPI without changing stages</summary>
+          <div class="row">
+            <input id="dpi" type="number" min="100" max="30000" step="50" inputmode="numeric" aria-label="Current DPI">
+            <button class="ghost" data-apply="dpi">Set</button>
+          </div>
+        </details>
+
+        <p class="bt-only muted small">Polling rate isn’t available over Bluetooth. Use the HyperSpeed dongle to change it.</p>
+        <div class="card usb-only">
+          <div class="card-row">
+            <div>
+              <h3>Polling rate</h3>
+              <p class="muted small">How often the mouse reports its position. Applies to all profiles.</p>
+            </div>
+            <div class="seg" id="poll">
+              <button data-hz="125">125 Hz</button>
+              <button data-hz="500">500 Hz</button>
+              <button data-hz="1000">1000 Hz</button>
+            </div>
+          </div>
+          <p class="status" data-status="poll"></p>
+        </div>
+      </section>
+
+      <section class="view" data-view="lighting">
+        <header class="view-head">
+          <div class="head-row">
+            <h2>Lighting</h2>
+            <span class="spacer"></span>
+            <button class="ghost small-btn rw" id="lights-all-off">Turn all lighting off</button>
+          </div>
+          <p class="muted">Changes preview on the drawing. Click Apply to send them to the mouse.</p>
+        </header>
+        <div class="light-view">
+          <div class="light-art" id="light-art"></div>
+          <div class="panel">
+            <div class="seg zone-tabs" id="zone-tabs"></div>
+            <div class="field-block">
+              <div class="eyebrow">Effect</div>
+              <div class="seg" id="effect-seg">
+                <button data-effect="off">Off</button>
+                <button data-effect="static">Static</button>
+                <button data-effect="spectrum">Spectrum</button>
+              </div>
+            </div>
+            <div class="field-block" id="color-block">
+              <div class="eyebrow">Color</div>
+              <div class="swatches" id="swatches"></div>
+            </div>
+            <div class="field-block">
+              <div class="eyebrow">Brightness <output id="bright-out">—</output></div>
+              <input type="range" id="bright" min="0" max="255" step="1" aria-label="Brightness">
+            </div>
+            <div class="panel-actions">
+              <button class="ghost" id="zone-reset">Reset</button>
+              <button id="zone-apply">Apply</button>
+            </div>
+            <p class="status" data-status="led"></p>
+            <p class="ro-only muted small">Over Bluetooth, colour and effect can be saved to profiles 2–5, but their brightness can’t be changed yet. Edit profile 1, or use the HyperSpeed dongle, to change brightness.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" data-view="power">
+        <header class="view-head"><h2>Power &amp; wheel</h2></header>
+        <div class="cards">
+          <div class="card">
+            <h3>Battery</h3>
+            <div class="batt-big"><span id="batt-big">—</span><span class="muted" id="chg"></span></div>
+            <div class="meter"><div id="batt-bar"></div></div>
+          </div>
+          <div class="card">
+            <h3>Sleep</h3>
+            <p class="muted small">Turn off after this long without use. Applies to all profiles.</p>
+            <div class="row">
+              <input id="sleep" type="range" min="60" max="900" step="60" aria-label="Sleep after">
+              <output id="sleep-out">—</output>
+            </div>
+            <div class="row end"><button class="ghost" data-apply="sleep">Save</button></div>
+            <p class="status" data-status="sleep"></p>
+          </div>
+          <div class="card bt-only">
+            <h3>Scroll wheel</h3>
+            <p class="muted small">Scroll-wheel settings aren’t available over Bluetooth. Use the HyperSpeed dongle to change them.</p>
+          </div>
+          <div class="card usb-only">
+            <h3>Scroll wheel</h3>
+            <label class="toggle">
+              <input id="reel" type="checkbox"><span></span>
+              <div>Smart-reel<div class="muted small">Switches to free-spin when you scroll fast</div></div>
+            </label>
+            <dl class="kv small">
+              <dt>Mode</dt><dd id="scroll-mode">—</dd>
+              <dt>Acceleration</dt><dd id="scroll-accel">—</dd>
+            </dl>
+            <p class="status" data-status="reel"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" data-view="profiles">
+        <header class="view-head">
+          <h2>Profiles</h2>
+          <p class="muted">The mouse stores up to 5 profiles. Press the bottom button to switch between them, then click Detect.</p>
+        </header>
+        <p class="bt-only muted small">Over Bluetooth the app reads the active profile straight from the mouse, and “Make active” switches to another one. DPI stages and lighting colour can be saved to any profile; brightness and buttons on profiles 2–5, and creating or deleting profiles, need the HyperSpeed dongle for now.</p>
+        <div class="prof-grid" id="profiles"></div>
+        <div class="view-foot">
+          <p class="status warn" id="prof-note"></p>
+          <span class="spacer"></span>
+          <button class="ghost small-btn" id="prof-detect">Detect active profile</button>
+        </div>
+        <div class="card backup">
+          <div>
+            <h3>Back up profiles</h3>
+            <p class="muted small">Save every profile on the mouse (DPI, lighting, buttons) to a file (colours only over Bluetooth), or load one back. Loading only writes settings that differ, and never deletes a profile.</p>
+          </div>
+          <div class="backup-actions">
+            <button class="ghost small-btn" id="prof-export">Export all…</button>
+            <button class="ghost small-btn" id="prof-import">Import…</button>
+            <input type="file" id="prof-file" accept=".json,application/json" hidden>
+          </div>
+        </div>
+        <p class="status" data-status="prof"></p>
+      </section>
+
+      <section class="view" data-view="apps">
+        <header class="view-head">
+          <h2>Apps</h2>
+          <p class="muted">Give apps their own profile. The mouse switches when you bring an app to the front.</p>
+        </header>
+        <div class="cards apps-cards" id="apps"></div>
+      </section>
+
+      <section class="view" data-view="device">
+        <header class="view-head"><h2>Device</h2></header>
+        <div class="card">
+          <dl class="kv">
+            <dt>Model</dt><dd id="model">—</dd>
+            <dt>Firmware</dt><dd id="fw">—</dd>
+            <dt>Low-battery warning</dt><dd id="lowbatt" class="muted">—</dd>
+          </dl>
+        </div>
+        <details class="log">
+          <summary>Protocol log</summary>
+          <pre id="log"></pre>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

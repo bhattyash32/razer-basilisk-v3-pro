@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebHID Probe</title>
+<style>
+  :root { --bg:#fff; --fg:#111; --muted:#666; --line:#ddd; --ok:#0a7d32; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --fg:#eee; --muted:#999; --line:#333; --ok:#5fd38a; --bad:#ff8a80; } }
+  body { background:var(--bg); color:var(--fg); font:14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; margin:0; padding:16px; }
+  button { font:inherit; padding:6px 12px; margin:0 8px 8px 0; }
+  pre { white-space:pre-wrap; border-top:1px solid var(--line); padding-top:12px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<h3>Razer WebHID probe</h3>
+<p class="muted">Lists what Chrome exposes for Razer devices (VID 0x1532). Nothing is written to the device.
+The LampArray button reads one feature report (GET only). The Razer buttons send only GET commands
+and log the exact bytes first.</p>
+<button id="pick">Pick Razer device(s)</button>
+<button id="lamp">Read LampArray attributes</button>
+<button id="clear">Clear</button>
+<div>
+  <span class="muted">Razer GET queries (90-byte report, read-only commands only):</span><br>
+  <button data-q="firmware">1. Firmware</button>
+  <button data-q="battery">Battery</button>
+  <button data-q="charging">Charging</button>
+  <button data-q="dpi">Current DPI</button>
+  <button data-q="polling">Polling rate</button>
+  <button id="readall">Read all Phase 2 state</button>
+  <button id="rgbscan">RGB scan (LED IDs 0x00–0x1F)</button>
+</div>
+<div>
+  <span class="muted">Phase 3 (read-only):</span><br>
+  <button id="p3read">Profiles + button scan + mapping backup</button>
+  <button id="p3save" disabled>Save backup JSON</button>
+  <button id="remaptest">Remap test: tilt-left = "a" (direct profile) → 15 s → restore Left Arrow</button>
+  <button id="remap1test">Saved remap test: profile 1 tilt-left = "a" → 15 s → restore Left Arrow</button>
+  <button id="restore1">Restore tilt-left = Left Arrow (profile 1 + direct)</button>
+  <button id="slotsread">Profile slots 1–5 (read-only)</button>
+  <button id="proftest">Profile test: create 2 → check list → delete 2 → check list</button>
+  <br><span class="muted">Profile switching test (press the bottom button between steps):</span>
+  <button id="swcreate">1. Create profile 2 (keep it)</button>
+  <button id="swwhich">Which profile is active? (read-only)</button>
+  <button id="swdelete">4. Delete profile 2 (only if profile 1 is active)</button>
+  <br><button id="copytest">Inactive-profile write test: create 2 → copy profile 1 stages into 2 → verify → delete 2</button>
+</div>
+<div>
+  <span class="muted">Bluetooth check (read-only; pair the mouse over Bluetooth first, dongle unplugged):</span><br>
+  <button id="btpick">BT 1. Pick the mouse (lists every HID device)</button>
+  <button id="btread">BT 2. Read firmware + battery (GET only)</button>
+</div>
+<div>
+  <span class="muted">Approved write tests (exact packets only):</span><br>
+  <button id="dpitest">DPI test: 3200 → read → restore 4000 → read</button>
+  <button id="stagetest">DPI-stage test: check → stage 5 = 4400 → read → restore 4500 → read</button>
+  <button id="polltest">Polling test: check 1000 → 500 Hz → read → restore 1000 Hz → read</button>
+  <button id="idletest">Sleep-timer test: check 300 → 360 s → read → restore 300 s → read</button>
+  <button id="reeltest">Smart-reel test: check on → off → read → restore on → read</button>
+  <button id="wheeltest">Wheel-brightness test: check 0 → 255 → read → 5 s → restore 0 → read</button>
+  <button id="redtest">Wheel static-red test: check → static red → bright 255 → 5 s → spectrum → bright 0</button>
+  <button id="zonetest">Zone test: logo (04) red, then underglow (0a) green — 5 s each, restore after each</button>
+</div>
+<pre id="out"></pre>
+<script>
+const out = document.getElementById('out');
+const log = (s, cls) => { const span = document.createElement('span'); if (cls) span.className = cls; span.textContent = s + '\n'; out.appendChild(span); };
+const hex = (n, w = 4) => '0x' + n.toString(16).padStart(w, '0');
+const PAGES = { 0x01:'Generic Desktop', 0x07:'Keyboard', 0x08:'LED', 0x09:'Button', 0x0c:'Consumer', 0x59:'Lighting & Illumination', 0xff00:'Vendor 0xFF00' };
+// Chrome's protected top-level collections (reports hidden from WebHID).
+const PROTECTED = new Set(['1:1','1:2','1:4','1:5','1:6','1:7','1:8','1:128']);
+let devices = [];
+
+function reportsSummary(list, kind) {
+  if (!list || !list.length) return [];
+  return list.map(r => {
+    const bits = (r.items || []).reduce((a, i) => a + i.reportSize * i.reportCount, 0);
+    return `${kind} id=${r.reportId} ${Math.ceil(bits / 8)}B`;
+  });
+}
+
+function dumpCollection(c, depth) {
+  const pad = '  '.repeat(depth);
+  const key = `${c.usagePage}:${c.usage}`;
+  const name = PAGES[c.usagePage] || 'page ' + hex(c.usagePage);
+  const reps = [...reportsSummary(c.inputReports, 'in'), ...reportsSummary(c.outputReports, 'out'), ...reportsSummary(c.featureReports, 'feat')];
+  const prot = depth === 0 && PROTECTED.has(key);
+  log(`${pad}${depth === 0 ? 'TOP ' : ''}${name} ${hex(c.usagePage)}:${hex(c.usage)} type=${c.type}${reps.length ? '  [' + reps.join(', ') + ']' : '  [no reports visible]'}`, prot ? 'bad' : (reps.length ? 'ok' : 'muted'));
+  (c.children || []).forEach(ch => dumpCollection(ch, depth + 1));
+}
+
+async function show(list) {
+  devices = list;
+  for (const d of list) {
+    log(`\n${d.productName}  VID ${hex(d.vendorId)} PID ${hex(d.productId)}  opened=${d.opened}`);
+    if (!d.collections.length) log('  (no collections exposed)', 'bad');
+    d.collections.forEach(c => dumpCollection(c, 0));
+  }
+}
+
+document.getElementById('pick').onclick = async () => {
+  if (!('hid' in navigator)) { log('WebHID not available in this browser (use Chrome/Edge, served from localhost).', 'bad'); return; }
+  try {
+    const picked = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x1532 }] });
+    const all = await navigator.hid.getDevices();
+    log(`picked ${picked.length}, permitted total ${all.length}`);
+    await show(all.filter(d => d.vendorId === 0x1532));
+  } catch (e) { log('requestDevice failed: ' + e, 'bad'); }
+};
+
+document.getElementById('lamp').onclick = async () => {
+  const d = devices.find(d => d.collections.some(c => c.usagePage === 0x59));
+  if (!d) { log('No device with a Lighting & Illumination (0x59) collection. Pick devices first.', 'bad'); return; }
+  try {
+    if (!d.opened) await d.open();
+    // LampArrayAttributesReport is report ID 1 in this descriptor (GET feature only).
+    const dv = await d.receiveFeatureReport(1);
+    const b = new Uint8Array(dv.buffer);
+    log('LampArrayAttributes raw: ' + [...b].map(x => x.toString(16).padStart(2, '0')).join(' '), 'ok');
+    // Layout per descriptor: [id] LampCount u16, BBox W/H/D u32 x3, Kind u32, MinUpdateInterval u32
+    const v = new DataView(b.buffer);
+    const o = b[0] === 1 ? 1 : 0;
+    log(`  LampCount=${v.getUint16(o, true)} W=${v.getUint32(o + 2, true)}um H=${v.getUint32(o + 6, true)}um D=${v.getUint32(o + 10, true)}um Kind=${v.getUint32(o + 14, true)} MinUpdate=${v.getUint32(o + 18, true)}us`);
+  } catch (e) { log('LampArray read failed: ' + e, 'bad'); }
+};
+
+// ---- Razer 90-byte protocol (OpenRazer layout) ----
+// [0] status  [1] transaction id  [2..3] remaining packets  [4] protocol type
+// [5] data size  [6] command class  [7] command id  [8..87] args  [88] CRC (XOR of 2..87)  [89] reserved
+const TXN_ID = 0x1f; // Basilisk V3 Pro family per OpenRazer
+const STATUS = { 0:'new', 1:'busy', 2:'success', 3:'failure', 4:'timeout', 5:'not supported' };
+// Only GET commands (command id has bit 7 set). The page cannot send anything else.
+const QUERIES = {
+  firmware: { cls:0x00, id:0x81, size:0x02, args:[],     parse:a => `firmware v${a[0]}.${a[1]}` },
+  battery:  { cls:0x07, id:0x80, size:0x02, args:[],     parse:a => `battery raw=${a[1]} -> ${(a[1] / 255 * 100).toFixed(1)}%` },
+  charging: { cls:0x07, id:0x84, size:0x02, args:[],     parse:a => `charging=${a[1] ? 'yes' : 'no'}` },
+  dpi:      { cls:0x04, id:0x85, size:0x07, args:[0x01], parse:a => `DPI X=${(a[1] << 8) | a[2]} Y=${(a[3] << 8) | a[4]}` },
+  polling:  { cls:0x00, id:0x85, size:0x01, args:[],     parse:a => `polling byte=0x${a[0].toString(16)} -> ${({1:1000, 2:500, 8:125})[a[0]] ?? '?'} Hz` },
+  // Phase 2 state reads (all GET; unsupported ones just return status 05)
+  stages:   { cls:0x04, id:0x86, size:0x26, args:[0x01], parse:parseStages },
+  idle:     { cls:0x07, id:0x83, size:0x02, args:[],     parse:a => `sleep timer = ${(a[0] << 8) | a[1]} s` },
+  lowbatt:  { cls:0x07, id:0x82, size:0x01, args:[],     parse:a => `low-battery threshold raw=0x${a[0].toString(16)} (${(a[0] / 255 * 100).toFixed(1)}%)` },
+  scrollMode:  { cls:0x02, id:0x94, size:0x02, args:[0x01], parse:a => `scroll mode=${a[1]} (${({0:'tactile', 1:'free-spin'})[a[1]] ?? '?'})` },
+  scrollAccel: { cls:0x02, id:0x96, size:0x02, args:[0x01], parse:a => `scroll acceleration=${a[1] ? 'on' : 'off'}` },
+  smartReel:   { cls:0x02, id:0x97, size:0x02, args:[0x01], parse:a => `smart-reel=${a[1] ? 'on' : 'off'}` },
+  brightZero:  { cls:0x0f, id:0x84, size:0x03, args:[0x01, 0x00], parse:a => `brightness LED 0x00 (all) = ${a[2]}/255` },
+  brightWheel: { cls:0x0f, id:0x84, size:0x03, args:[0x01, 0x01], parse:a => `brightness LED 0x01 (wheel) = ${a[2]}/255` },
+  brightLogo:  { cls:0x0f, id:0x84, size:0x03, args:[0x01, 0x04], parse:a => `brightness LED 0x04 (logo) = ${a[2]}/255` },
+};
+function parseStages(a) {
+  const active = a[1], count = a[2], parts = [];
+  for (let i = 0; i < count && i < 5; i++) {
+    const o = 3 + i * 7;
+    parts.push(`#${a[o]}: ${(a[o + 1] << 8) | a[o + 2]}×${(a[o + 3] << 8) | a[o + 4]}`);
+  }
+  return `DPI stages: active=${active} count=${count}  ${parts.join('  ')}`;
+}
+const hexBytes = u8 => [...u8].map(x => x.toString(16).padStart(2, '0')).join(' ');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function buildReport(q) {
+  if (!(q.id & 0x80)) throw new Error('refusing non-GET command');
+  const r = new Uint8Array(90);
+  r[1] = TXN_ID; r[5] = q.size; r[6] = q.cls; r[7] = q.id;
+  q.args.forEach((v, i) => { r[8 + i] = v; });
+  let crc = 0; for (let i = 2; i < 88; i++) crc ^= r[i];
+  r[88] = crc;
+  return r;
+}
+
+function controlDevice() {
+  return devices.find(d => d.collections.some(c => c.usagePage === 0x01 && c.usage === 0x02 &&
+    (c.featureReports || []).some(f => f.reportId === 0)));
+}
+
+// Send one packet and poll for the reply. Returns the 90-byte reply on success, else null.
+let lastStatus = null; // status byte of the most recent reply (for quiet scans)
+async function exchange(label, req, quiet = false) {
+  const d = controlDevice();
+  if (!d) { log('No interface with the 90-byte feature report. Pick devices first.', 'bad'); return null; }
+  lastStatus = null;
+  const realLog = log;
+  const qlog = quiet ? () => {} : realLog;
+  return exchangeInner(d, label, req, qlog, realLog);
+}
+async function exchangeInner(d, label, req, log, errLog) {
+  log(`\n> ${label}: sendFeatureReport(0, …)\n  ${hexBytes(req.slice(0, 16))} … ${hexBytes(req.slice(86))}  (bytes 16–85 are zero)`);
+  try {
+    if (!d.opened) await d.open();
+    await d.sendFeatureReport(0, req);
+    for (let attempt = 1; attempt <= 10; attempt++) {
+      await sleep(attempt === 1 ? 20 : 40);
+      const dv = await d.receiveFeatureReport(0);
+      let res = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+      if (res.length === 91) res = res.slice(1); // some platforms prepend the report ID
+      log(`< try ${attempt}: len=${dv.byteLength} status=${res[0]} (${STATUS[res[0]] ?? '?'})\n  ${hexBytes(res.slice(0, 16))} … ${hexBytes(res.slice(86))}`);
+      lastStatus = res[0];
+      if (res[0] === 1 || res[0] === 0) continue; // busy / not ready yet
+      const match = res[6] === req[6] && res[7] === req[7];
+      if (res[0] === 2 && match) return res;
+      log(`  ✗ status=${STATUS[res[0]] ?? res[0]} class/id match=${match}`, 'bad');
+      return null;
+    }
+    errLog(`  ✗ ${label}: gave up after 10 polls (device stayed busy)`, 'bad');
+  } catch (e) { errLog(`  ✗ ${label}: ${e}`, 'bad'); }
+  return null;
+}
+
+// ---- RGB scan (read-only): brightness GET 0F/84 and effect GET 0F/82 for LED IDs 0x00–0x1F ----
+function getPacket(cls, id, size, args) { return buildReport({ cls, id, size, args }); }
+document.getElementById('rgbscan').onclick = async () => {
+  log('\n=== RGB scan (read-only) ===');
+  const found = [];
+  for (let led = 0x00; led <= 0x1f; led++) {
+    const res = await exchange(`brightness LED 0x${led.toString(16)}`, getPacket(0x0f, 0x84, 0x03, [0x01, led]), true);
+    if (res) found.push(led);
+    log(`  LED 0x${led.toString(16).padStart(2, '0')}: ${res ? 'brightness ' + res[10] + '/255' : 'status ' + lastStatus + ' (' + (STATUS[lastStatus] ?? '?') + ')'}`,
+      res ? 'ok' : 'muted');
+  }
+  log(`Accepted LED IDs: ${found.map(x => '0x' + x.toString(16).padStart(2, '0')).join(', ') || 'none'}`);
+  for (const led of found) {
+    // Extended-matrix effect GET; reply layout unknown, so log the raw args.
+    const res = await exchange(`effect LED 0x${led.toString(16)}`, getPacket(0x0f, 0x82, 0x0c, [0x01, led]), true);
+    log(`  effect LED 0x${led.toString(16).padStart(2, '0')}: ${res ? 'args ' + hexBytes(res.slice(8, 8 + 16)) : 'status ' + lastStatus + ' (' + (STATUS[lastStatus] ?? '?') + ')'}`,
+      res ? 'ok' : 'muted');
+  }
+  log('=== done ===');
+};
+
+async function runQuery(name) {
+  const q = QUERIES[name];
+  const res = await exchange(name, buildReport(q));
+  if (res) log('  ✓ ' + q.parse(res.slice(8, 88)), 'ok');
+  return res;
+}
+
+// ---- Approved writes: exact packets, user-approved 2026-12-05. Nothing else can be written. ----
+function fixedPacket(nonZero) { // nonZero: {index: byte}
+  const r = new Uint8Array(90);
+  for (const [i, v] of Object.entries(nonZero)) r[+i] = v;
+  return r;
+}
+const APPROVED = {
+  dpi3200: fixedPacket({1:0x1f, 5:0x07, 6:0x04, 7:0x05, 8:0x01, 9:0x0c, 10:0x80, 11:0x0c, 12:0x80, 88:0x07}),
+  dpi4000: fixedPacket({1:0x1f, 5:0x07, 6:0x04, 7:0x05, 8:0x01, 9:0x0f, 10:0xa0, 11:0x0f, 12:0xa0, 88:0x07}),
+};
+// DPI stages (04/06), approved 2026-12-05. Args = 01 (store), active 4, count 5, then 5 × [n XH XL YH YL 00 00].
+const STAGE_ARGS_ORIG = [0x01, 0x04, 0x05,
+  0x01, 0x07, 0x08, 0x07, 0x08, 0x00, 0x00,
+  0x02, 0x09, 0xc4, 0x09, 0xc4, 0x00, 0x00,
+  0x03, 0x0b, 0xb8, 0x0b, 0xb8, 0x00, 0x00,
+  0x04, 0x0f, 0xa0, 0x0f, 0xa0, 0x00, 0x00,
+  0x05, 0x11, 0x94, 0x11, 0x94, 0x00, 0x00];
+const STAGE_ARGS_4400 = STAGE_ARGS_ORIG.slice();
+STAGE_ARGS_4400.splice(32, 4, 0x11, 0x30, 0x11, 0x30);
+function stagePacket(args) {
+  const nz = {1:0x1f, 5:0x26, 6:0x04, 7:0x06, 88:0x25};
+  args.forEach((v, i) => { if (v) nz[8 + i] = v; });
+  return fixedPacket(nz);
+}
+APPROVED.stages4400 = stagePacket(STAGE_ARGS_4400);
+APPROVED.stagesOrig = stagePacket(STAGE_ARGS_ORIG);
+
+// Full reply args (bytes 8..87) must equal `args` followed by zeros.
+function argsEqual(res, args) {
+  for (let i = 0; i < 80; i++) if (res[8 + i] !== (args[i] ?? 0)) return false;
+  return true;
+}
+async function readStagesExpect(args, label) {
+  const res = await runQuery('stages');
+  const ok = !!res && argsEqual(res, args);
+  if (res) log('  full reply args: ' + hexBytes(res.slice(8, 8 + 40)));
+  log(ok ? `  ✓ stages match ${label}` : `  ✗ stages do NOT match ${label}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+// Polling rate (00/05), approved 2026-12-05: 02 = 500 Hz, 01 = 1000 Hz.
+APPROVED.poll500  = fixedPacket({1:0x1f, 5:0x01, 6:0x00, 7:0x05, 8:0x02, 88:0x06});
+APPROVED.poll1000 = fixedPacket({1:0x1f, 5:0x01, 6:0x00, 7:0x05, 8:0x01, 88:0x05});
+async function readPollExpect(b, label) {
+  const res = await runQuery('polling');
+  const ok = !!res && res[8] === b;
+  log(ok ? `  ✓ polling matches ${label}` : `  ✗ polling does NOT match ${label}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+// Sleep timer (07/03), approved 2026-12-05: u16 BE seconds.
+APPROVED.idle360 = fixedPacket({1:0x1f, 5:0x02, 6:0x07, 7:0x03, 8:0x01, 9:0x68, 88:0x6f});
+APPROVED.idle300 = fixedPacket({1:0x1f, 5:0x02, 6:0x07, 7:0x03, 8:0x01, 9:0x2c, 88:0x2b});
+async function readIdleExpect(sec) {
+  const res = await runQuery('idle');
+  const ok = !!res && ((res[8] << 8) | res[9]) === sec;
+  log(ok ? `  ✓ sleep timer matches ${sec} s` : `  ✗ sleep timer does NOT match ${sec} s`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+// Smart-reel (02/17), approved 2026-12-05: args 01 (store), 00 = off / 01 = on.
+APPROVED.reelOff = fixedPacket({1:0x1f, 5:0x02, 6:0x02, 7:0x17, 8:0x01, 9:0x00, 88:0x16});
+APPROVED.reelOn  = fixedPacket({1:0x1f, 5:0x02, 6:0x02, 7:0x17, 8:0x01, 9:0x01, 88:0x17});
+async function readReelExpect(v) {
+  const res = await runQuery('smartReel');
+  const ok = !!res && res[8] === 0x01 && res[9] === v;
+  log(ok ? `  ✓ smart-reel matches ${v ? 'on' : 'off'}` : `  ✗ smart-reel does NOT match ${v ? 'on' : 'off'}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+// Wheel brightness (0F/04), approved 2026-12-05: args 01 (store), 01 (wheel LED), level.
+APPROVED.wheel255 = fixedPacket({1:0x1f, 5:0x03, 6:0x0f, 7:0x04, 8:0x01, 9:0x01, 10:0xff, 88:0xf7});
+APPROVED.wheel0   = fixedPacket({1:0x1f, 5:0x03, 6:0x0f, 7:0x04, 8:0x01, 9:0x01, 88:0x08});
+async function readWheelExpect(v) {
+  const res = await runQuery('brightWheel');
+  const ok = !!res && res[9] === 0x01 && res[10] === v;
+  log(ok ? `  ✓ wheel brightness matches ${v}` : `  ✗ wheel brightness does NOT match ${v}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+// Wheel effect (0F/02), approved 2026-12-05.
+APPROVED.wheelStaticRed = fixedPacket({1:0x1f, 5:0x09, 6:0x0f, 7:0x02, 8:0x01, 9:0x01, 10:0x01, 13:0x01, 14:0xff, 88:0xfb});
+APPROVED.wheelSpectrum  = fixedPacket({1:0x1f, 5:0x06, 6:0x0f, 7:0x02, 8:0x01, 9:0x01, 10:0x03, 88:0x08});
+async function readWheelEffectExpect(effect) {
+  const res = await exchange('effect LED 0x01 (wheel)', getPacket(0x0f, 0x82, 0x0c, [0x01, 0x01]));
+  if (res) log('  effect reply args: ' + hexBytes(res.slice(8, 8 + 16)));
+  const ok = !!res && res[9] === 0x01 && res[10] === effect;
+  log(ok ? `  ✓ wheel effect matches 0x${effect.toString(16).padStart(2, '0')}` : `  ✗ wheel effect does NOT match 0x${effect.toString(16).padStart(2, '0')}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+// Logo (04) and underglow (0a): same 0F/02 + 0F/04 formats as the wheel, shown to the user 2026-12-05.
+const ZONES = [
+  { led:0x04, name:'LOGO', color:'red',
+    staticColor: fixedPacket({1:0x1f, 5:0x09, 6:0x0f, 7:0x02, 8:0x01, 9:0x04, 10:0x01, 13:0x01, 14:0xff, 88:0xfe}),
+    bright255:   fixedPacket({1:0x1f, 5:0x03, 6:0x0f, 7:0x04, 8:0x01, 9:0x04, 10:0xff, 88:0xf2}),
+    spectrum:    fixedPacket({1:0x1f, 5:0x06, 6:0x0f, 7:0x02, 8:0x01, 9:0x04, 10:0x03, 88:0x0d}),
+    bright0:     fixedPacket({1:0x1f, 5:0x03, 6:0x0f, 7:0x04, 8:0x01, 9:0x04, 88:0x0d}) },
+  { led:0x0a, name:'UNDERGLOW', color:'green',
+    staticColor: fixedPacket({1:0x1f, 5:0x09, 6:0x0f, 7:0x02, 8:0x01, 9:0x0a, 10:0x01, 13:0x01, 15:0xff, 88:0xf0}),
+    bright255:   fixedPacket({1:0x1f, 5:0x03, 6:0x0f, 7:0x04, 8:0x01, 9:0x0a, 10:0xff, 88:0xfc}),
+    spectrum:    fixedPacket({1:0x1f, 5:0x06, 6:0x0f, 7:0x02, 8:0x01, 9:0x0a, 10:0x03, 88:0x03}),
+    bright0:     fixedPacket({1:0x1f, 5:0x03, 6:0x0f, 7:0x04, 8:0x01, 9:0x0a, 88:0x03}) },
+];
+async function readLedEffectExpect(led, effect) {
+  const res = await exchange(`effect LED 0x${led.toString(16)}`, getPacket(0x0f, 0x82, 0x0c, [0x01, led]));
+  if (res) log('  effect reply args: ' + hexBytes(res.slice(8, 8 + 16)));
+  const ok = !!res && res[9] === led && res[10] === effect;
+  log(ok ? `  ✓ LED 0x${led.toString(16)} effect matches 0x${effect.toString(16).padStart(2, '0')}` : `  ✗ LED 0x${led.toString(16)} effect does NOT match 0x${effect.toString(16).padStart(2, '0')}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+async function readLedBrightExpect(led, v) {
+  const res = await exchange(`brightness LED 0x${led.toString(16)}`, getPacket(0x0f, 0x84, 0x03, [0x01, led]));
+  const ok = !!res && res[9] === led && res[10] === v;
+  log(ok ? `  ✓ LED 0x${led.toString(16)} brightness matches ${v}` : `  ✗ LED 0x${led.toString(16)} brightness does NOT match ${v}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+async function zoneTest(z) {
+  log(`\n--- ${z.name} (LED 0x${z.led.toString(16).padStart(2, '0')}) ---`);
+  if (!(await readLedEffectExpect(z.led, 0x03)) || !(await readLedBrightExpect(z.led, 0))) {
+    log(`Baseline for ${z.name} is not spectrum + brightness 0; NOT writing.`, 'bad');
+    return { set:false, restore:true, skipped:true };
+  }
+  let okSet = false;
+  if (await exchange(`WRITE ${z.name} static ${z.color}`, z.staticColor)) {
+    const okEff = await readLedEffectExpect(z.led, 0x01);
+    if (await exchange(`WRITE ${z.name} brightness 255`, z.bright255)) {
+      okSet = okEff && await readLedBrightExpect(z.led, 0xff);
+      log(`  LOOK AT THE ${z.name} NOW: it should be solid ${z.color}. Restoring in 5 s…`, 'muted');
+      await sleep(5000);
+    }
+  } else {
+    log('Set-effect failed; restoring anyway.', 'bad');
+  }
+  const r1 = await exchange(`WRITE restore ${z.name} spectrum`, z.spectrum);
+  const okSpec = await readLedEffectExpect(z.led, 0x03);
+  const r2 = await exchange(`WRITE restore ${z.name} brightness 0`, z.bright0);
+  const okOff = await readLedBrightExpect(z.led, 0);
+  return { set:okSet, restore: !!r1 && okSpec && !!r2 && okOff };
+}
+
+// Button remap (02/0C), approved 2026-12-05: profile 00 (direct), button 34 (tilt left), layer 00, keyboard.
+APPROVED.tiltA    = fixedPacket({1:0x1f, 5:0x0a, 6:0x02, 7:0x0c, 9:0x34, 11:0x02, 12:0x02, 14:0x04, 88:0x34});
+APPROVED.tiltLeft = fixedPacket({1:0x1f, 5:0x0a, 6:0x02, 7:0x0c, 9:0x34, 11:0x02, 12:0x02, 14:0x50, 88:0x60});
+// Reads the tilt-left mapping for `profile` (normal layer); ok if the function bytes are keyboard, no modifier, `key`.
+async function readTiltExpect(profile, key, label) {
+  const res = await exchange(`map p${profile} tilt-left`, getPacket(0x02, 0x8c, 0x0a, [profile, 0x34, 0x00]));
+  if (res) log('  reply args: ' + hexBytes(res.slice(8, 18)));
+  const want = [0x02, 0x02, 0x00, key, 0x00, 0x00, 0x00];
+  const ok = !!res && res[9] === 0x34 && want.every((v, i) => res[11 + i] === v);
+  log(ok ? `  ✓ profile ${profile} tilt-left = ${label}` : `  ✗ profile ${profile} tilt-left is NOT ${label}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+// Saved-profile remap, approved 2026-12-05: profile 01, tilt-left.
+APPROVED.tiltA_p1    = fixedPacket({1:0x1f, 5:0x0a, 6:0x02, 7:0x0c, 8:0x01, 9:0x34, 11:0x02, 12:0x02, 14:0x04, 88:0x35});
+APPROVED.tiltLeft_p1 = fixedPacket({1:0x1f, 5:0x0a, 6:0x02, 7:0x0c, 8:0x01, 9:0x34, 11:0x02, 12:0x02, 14:0x50, 88:0x61});
+
+// Restore Left Arrow in profile 1, then in direct (profile 0) if needed; verify both.
+async function restoreTiltBoth() {
+  const r1 = await exchange('WRITE p1 tilt-left = Left Arrow', APPROVED.tiltLeft_p1);
+  const ok1 = await readTiltExpect(0x01, 0x50, 'Left Arrow');
+  let ok0 = await readTiltExpect(0x00, 0x50, 'Left Arrow');
+  if (!ok0) {
+    log('  direct layer still differs; restoring it too', 'muted');
+    await exchange('WRITE p0 tilt-left = Left Arrow', APPROVED.tiltLeft);
+    ok0 = await readTiltExpect(0x00, 0x50, 'Left Arrow');
+  }
+  return !!r1 && ok1 && ok0;
+}
+
+// Profile create/delete (05/02, 05/03), approved 2026-12-05: profile 2 only.
+APPROVED.createP2 = fixedPacket({1:0x1f, 5:0x01, 6:0x05, 7:0x02, 8:0x02, 88:0x04});
+APPROVED.deleteP2 = fixedPacket({1:0x1f, 5:0x01, 6:0x05, 7:0x03, 8:0x02, 88:0x05});
+// Returns the enabled profile numbers, or null if the reads failed.
+async function readProfiles() {
+  const c = await exchange('profile available count', getPacket(0x05, 0x80, 0x01, []));
+  const l = await exchange('profile list', getPacket(0x05, 0x81, 0x06, []));
+  if (!c || !l) return null;
+  const list = [...l.slice(9, 9 + Math.min(c[8], 5))];
+  log(`  count=${c[8]} list args=${hexBytes(l.slice(8, 14))} → enabled [${list.join(', ')}]`);
+  return list;
+}
+const sameList = (a, b) => !!a && a.length === b.length && a.every((v, i) => v === b[i]);
+async function logDpi(p) {
+  const d = await exchange(`dpi p${p}`, getPacket(0x04, 0x85, 0x07, [p]), true);
+  const s = await exchange(`stages p${p}`, getPacket(0x04, 0x86, 0x26, [p]), true);
+  log(`  profile ${p}: dpi ${d ? `${(d[9] << 8) | d[10]}` : 'status ' + lastStatus}   ${s ? parseStages(s.slice(8, 88)) : 'stages status ' + lastStatus}`);
+  return s ? hexBytes(s.slice(8, 46)) : null;
+}
+
+let writeBusy = false;
+
+async function readDpiExpect(x) {
+  const res = await runQuery('dpi');
+  const ok = !!res && res[8] === 0x01 && ((res[9] << 8) | res[10]) === x && ((res[11] << 8) | res[12]) === x;
+  log(ok ? `  ✓ read-back matches ${x}` : `  ✗ read-back does NOT match ${x}`, ok ? 'ok' : 'bad');
+  return ok;
+}
+
+document.getElementById('stagetest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== DPI-stage write test ===');
+    if (!(await readStagesExpect(STAGE_ARGS_ORIG, 'expected baseline'))) {
+      log('Baseline differs from the approved bytes; NOT writing.', 'bad');
+      return;
+    }
+    if (!(await exchange('WRITE stages (stage 5 = 4400)', APPROVED.stages4400))) {
+      log('Write failed; not continuing. Current state:', 'bad');
+      await runQuery('stages');
+      return;
+    }
+    log('  ✓ device acknowledged set-stages', 'ok');
+    const ok1 = await readStagesExpect(STAGE_ARGS_4400, 'stage 5 = 4400');
+    await runQuery('dpi');
+    const restored = await exchange('WRITE restore stages (stage 5 = 4500)', APPROVED.stagesOrig);
+    const ok2 = await readStagesExpect(STAGE_ARGS_ORIG, 'original baseline');
+    log(`=== result: write ${ok1 ? 'VERIFIED' : 'NOT verified'}, restore ${restored && ok2 ? 'VERIFIED' : 'NOT verified'} ===`,
+      ok1 && restored && ok2 ? 'ok' : 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('polltest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Polling-rate write test ===');
+    if (!(await readPollExpect(0x01, '1000 Hz baseline'))) { log('Baseline is not 1000 Hz; NOT writing.', 'bad'); return; }
+    if (!(await exchange('WRITE polling 500 Hz', APPROVED.poll500))) {
+      log('Write failed; not continuing. Current state:', 'bad');
+      await runQuery('polling');
+      return;
+    }
+    log('  ✓ device acknowledged set-polling', 'ok');
+    await sleep(300); // let the wireless link settle
+    const ok1 = await readPollExpect(0x02, '500 Hz');
+    const restored = await exchange('WRITE restore polling 1000 Hz', APPROVED.poll1000);
+    await sleep(300);
+    const ok2 = await readPollExpect(0x01, '1000 Hz');
+    log(`=== result: write ${ok1 ? 'VERIFIED' : 'NOT verified'}, restore ${restored && ok2 ? 'VERIFIED' : 'NOT verified'} ===`,
+      ok1 && restored && ok2 ? 'ok' : 'bad');
+    if (!(restored && ok2)) log('Restore not verified: click the button again, or replug the dongle.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('idletest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Sleep-timer write test ===');
+    if (!(await readIdleExpect(300))) { log('Baseline is not 300 s; NOT writing.', 'bad'); return; }
+    if (!(await exchange('WRITE sleep timer 360 s', APPROVED.idle360))) {
+      log('Write failed; not continuing. Current state:', 'bad');
+      await runQuery('idle');
+      return;
+    }
+    log('  ✓ device acknowledged set-sleep-timer', 'ok');
+    const ok1 = await readIdleExpect(360);
+    const restored = await exchange('WRITE restore sleep timer 300 s', APPROVED.idle300);
+    const ok2 = await readIdleExpect(300);
+    log(`=== result: write ${ok1 ? 'VERIFIED' : 'NOT verified'}, restore ${restored && ok2 ? 'VERIFIED' : 'NOT verified'} ===`,
+      ok1 && restored && ok2 ? 'ok' : 'bad');
+    if (!(restored && ok2)) log('Restore not verified: click the button again.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('reeltest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Smart-reel write test ===');
+    if (!(await readReelExpect(1))) { log('Baseline is not "on"; NOT writing.', 'bad'); return; }
+    if (!(await exchange('WRITE smart-reel off', APPROVED.reelOff))) {
+      log('Write failed; not continuing. Current state:', 'bad');
+      await runQuery('smartReel');
+      return;
+    }
+    log('  ✓ device acknowledged set-smart-reel', 'ok');
+    const ok1 = await readReelExpect(0);
+    const restored = await exchange('WRITE restore smart-reel on', APPROVED.reelOn);
+    const ok2 = await readReelExpect(1);
+    log(`=== result: write ${ok1 ? 'VERIFIED' : 'NOT verified'}, restore ${restored && ok2 ? 'VERIFIED' : 'NOT verified'} ===`,
+      ok1 && restored && ok2 ? 'ok' : 'bad');
+    if (!(restored && ok2)) log('Restore not verified: click the button again.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('wheeltest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Wheel-brightness write test ===');
+    if (!(await readWheelExpect(0))) { log('Baseline is not 0; NOT writing.', 'bad'); return; }
+    if (!(await exchange('WRITE wheel brightness 255', APPROVED.wheel255))) {
+      log('Write failed; not continuing. Current state:', 'bad');
+      await runQuery('brightWheel');
+      return;
+    }
+    log('  ✓ device acknowledged set-brightness', 'ok');
+    const ok1 = await readWheelExpect(0xff);
+    log('  LOOK AT THE SCROLL WHEEL NOW. Restoring in 5 s…', 'muted');
+    await sleep(5000);
+    const restored = await exchange('WRITE restore wheel brightness 0', APPROVED.wheel0);
+    const ok2 = await readWheelExpect(0);
+    log(`=== result: write ${ok1 ? 'VERIFIED' : 'NOT verified'}, restore ${restored && ok2 ? 'VERIFIED' : 'NOT verified'} ===`,
+      ok1 && restored && ok2 ? 'ok' : 'bad');
+    if (!(restored && ok2)) log('Restore not verified: click the button again (baseline check will block; tell Claude).', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('redtest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Wheel static-red test ===');
+    if (!(await readWheelEffectExpect(0x03)) || !(await readWheelExpect(0))) {
+      log('Baseline is not spectrum + brightness 0; NOT writing.', 'bad');
+      return;
+    }
+    let okRed = false, okBright = false;
+    if (await exchange('WRITE wheel effect static red', APPROVED.wheelStaticRed)) {
+      log('  ✓ device acknowledged set-effect', 'ok');
+      okRed = await readWheelEffectExpect(0x01);
+      if (await exchange('WRITE wheel brightness 255', APPROVED.wheel255)) {
+        okBright = await readWheelExpect(0xff);
+        log('  LOOK AT THE SCROLL WHEEL NOW: it should be solid red. Restoring in 5 s…', 'muted');
+        await sleep(5000);
+      }
+    } else {
+      log('Set-effect failed; restoring anyway.', 'bad');
+    }
+    // Restore in all cases.
+    const r1 = await exchange('WRITE restore wheel effect spectrum', APPROVED.wheelSpectrum);
+    const okSpec = await readWheelEffectExpect(0x03);
+    const r2 = await exchange('WRITE restore wheel brightness 0', APPROVED.wheel0);
+    const okOff = await readWheelExpect(0);
+    const restoreOk = !!r1 && okSpec && !!r2 && okOff;
+    log(`=== result: static red ${okRed && okBright ? 'VERIFIED' : 'NOT verified'}, restore ${restoreOk ? 'VERIFIED' : 'NOT verified'} ===`,
+      okRed && okBright && restoreOk ? 'ok' : 'bad');
+    if (!restoreOk) log('Restore not verified: tell Claude (baseline check will block a re-run).', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('zonetest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Logo + underglow test ===');
+    const results = [];
+    for (const z of ZONES) {
+      const r = await zoneTest(z);
+      results.push(r);
+      log(`=== ${z.name}: set ${r.set ? 'VERIFIED' : 'NOT verified'}, restore ${r.restore ? 'VERIFIED' : 'NOT verified'} ===`,
+        r.set && r.restore ? 'ok' : 'bad');
+      if (!r.restore) { log('Restore failed; stopping before the next zone. Tell Claude.', 'bad'); break; }
+    }
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('remaptest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Tilt-left remap test (direct profile 00) ===');
+    const base0 = await readTiltExpect(0x00, 0x50, 'Left Arrow');
+    const base1 = await readTiltExpect(0x01, 0x50, 'Left Arrow');
+    if (!base0 || !base1) { log('Baseline is not Left Arrow in both profile 0 and 1; NOT writing.', 'bad'); return; }
+    let okSet = false, sep = false;
+    if (await exchange('WRITE p0 tilt-left = "a"', APPROVED.tiltA)) {
+      log('  ✓ device acknowledged set-button', 'ok');
+      okSet = await readTiltExpect(0x00, 0x04, '"a"');
+      sep = await readTiltExpect(0x01, 0x50, 'Left Arrow (profile 1 untouched)');
+      log('  CLICK INTO A TEXT FIELD AND TILT THE WHEEL LEFT: it should type "a". Restoring in 15 s…', 'muted');
+      await sleep(15000);
+    } else {
+      log('Write failed; restoring anyway.', 'bad');
+    }
+    const restored = await exchange('WRITE p0 tilt-left = Left Arrow', APPROVED.tiltLeft);
+    const ok2 = await readTiltExpect(0x00, 0x50, 'Left Arrow');
+    log(`=== result: remap ${okSet ? 'VERIFIED' : 'NOT verified'}, profile 1 untouched ${sep ? 'YES' : 'NO/unknown'}, restore ${restored && ok2 ? 'VERIFIED' : 'NOT verified'} ===`,
+      okSet && sep && restored && ok2 ? 'ok' : 'bad');
+    if (!(restored && ok2)) log('Restore not verified: power-cycle the mouse (direct changes should not persist) and tell Claude.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('remap1test').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Saved remap test (profile 01) ===');
+    const base0 = await readTiltExpect(0x00, 0x50, 'Left Arrow');
+    const base1 = await readTiltExpect(0x01, 0x50, 'Left Arrow');
+    if (!base0 || !base1) { log('Baseline is not Left Arrow in both profile 0 and 1; NOT writing.', 'bad'); return; }
+    let okSet = false;
+    if (await exchange('WRITE p1 tilt-left = "a"', APPROVED.tiltA_p1)) {
+      log('  ✓ device acknowledged set-button', 'ok');
+      okSet = await readTiltExpect(0x01, 0x04, '"a"');
+      const live = await readTiltExpect(0x00, 0x04, '"a" (did saving also update the live/direct layer?)');
+      log(`  direct layer after saving: ${live ? 'UPDATED to "a"' : 'unchanged'}`, 'muted');
+      log('  CLICK INTO A TEXT FIELD AND TILT THE WHEEL LEFT. Restoring in 15 s…', 'muted');
+      await sleep(15000);
+    } else {
+      log('Write failed; restoring anyway.', 'bad');
+    }
+    const restored = await restoreTiltBoth();
+    log(`=== result: saved remap ${okSet ? 'VERIFIED' : 'NOT verified'}, restore ${restored ? 'VERIFIED' : 'NOT verified'} ===`,
+      okSet && restored ? 'ok' : 'bad');
+    if (!restored) log('Restore not verified: click "Restore tilt-left" and tell Claude.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('restore1').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Restore tilt-left = Left Arrow ===');
+    const ok = await restoreTiltBoth();
+    log(`=== restore ${ok ? 'VERIFIED' : 'NOT verified'} ===`, ok ? 'ok' : 'bad');
+  } finally { writeBusy = false; }
+};
+
+// Active profile is not readable directly. The live (direct, 00) layer mirrors the active profile,
+// so compare its DPI stage list (count + stages, ignoring the active-stage index) with each enabled profile's.
+async function activeProfile() {
+  const stagesOf = async p => {
+    const r = await exchange(`stages p${p}`, getPacket(0x04, 0x86, 0x26, [p]), true);
+    return r ? { key: hexBytes(r.slice(10, 46)), text: parseStages(r.slice(8, 88)) } : null;
+  };
+  const list = await readProfiles();
+  if (!list) return null;
+  const d = await exchange('live dpi', getPacket(0x04, 0x85, 0x07, [0x00]), true);
+  const live = await stagesOf(0);
+  if (!live) { log('  could not read the live stages', 'bad'); return null; }
+  log(`  live (direct): dpi ${d ? (d[9] << 8) | d[10] : '?'}   ${live.text}`);
+  const matches = [];
+  for (const p of list) {
+    const s = await stagesOf(p);
+    if (s && s.key === live.key) matches.push(p);
+    log(`  profile ${p}: ${s ? s.text : 'unreadable'}${s && s.key === live.key ? '   ← matches live' : ''}`);
+  }
+  if (matches.length === 1) log(`  ⇒ active profile: ${matches[0]}`, 'ok');
+  else log(`  ⇒ cannot tell (matches: [${matches.join(', ')}])`, 'bad');
+  return { list, active: matches.length === 1 ? matches[0] : null };
+}
+
+// Approved 2026-12-05: set DPI stages of profile 2 = profile 1's (1800/2500/3000/4000/4500, active 4).
+APPROVED.stagesP2 = fixedPacket({1:0x1f, 5:0x26, 6:0x04, 7:0x06, 8:0x02, 9:0x04, 10:0x05,
+  11:0x01, 12:0x07, 13:0x08, 14:0x07, 15:0x08,
+  18:0x02, 19:0x09, 20:0xc4, 21:0x09, 22:0xc4,
+  25:0x03, 26:0x0b, 27:0xb8, 28:0x0b, 29:0xb8,
+  32:0x04, 33:0x0f, 34:0xa0, 35:0x0f, 36:0xa0,
+  39:0x05, 40:0x11, 41:0x94, 42:0x11, 43:0x94, 88:0x26});
+async function rawStages(p) {
+  const r = await exchange(`stages p${p}`, getPacket(0x04, 0x86, 0x26, [p]), true);
+  return r ? { full: hexBytes(r.slice(9, 46)), text: parseStages(r.slice(8, 88)) } : null; // full = active + count + stages
+}
+async function liveDpi() {
+  const d = await exchange('live dpi', getPacket(0x04, 0x85, 0x07, [0x00]), true);
+  return d ? (d[9] << 8) | d[10] : null;
+}
+
+document.getElementById('copytest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Inactive-profile write test (profile 2) ===');
+    const st = await activeProfile();
+    if (!st || !sameList(st.list, [1]) || st.active !== 1) { log('Need list [1] with profile 1 active; NOT writing.', 'bad'); return; }
+    const p1Before = await rawStages(1), liveBefore = await rawStages(0), dpiBefore = await liveDpi();
+    if (!p1Before || !liveBefore || dpiBefore === null) { log('Baseline reads failed; NOT writing.', 'bad'); return; }
+
+    if (!await exchange('WRITE create profile 2', APPROVED.createP2)) { log('Create failed.', 'bad'); return; }
+    const l1 = await readProfiles();
+    if (!sameList(l1, [1, 2])) log('✗ list is not [1, 2] after create', 'bad');
+    const p2Before = await rawStages(2);
+    log(`  profile 2 before: ${p2Before ? p2Before.text : 'unreadable'}`);
+
+    const wrote = await exchange('WRITE profile 2 DPI stages = profile 1', APPROVED.stagesP2);
+    const p2After = await rawStages(2), p1After = await rawStages(1), liveAfter = await rawStages(0), dpiAfter = await liveDpi();
+    log(`  profile 2 after:  ${p2After ? p2After.text : 'unreadable'}`);
+    const p2ok = !!wrote && !!p2After && p2After.full === p1Before.full;
+    const p1ok = !!p1After && p1After.full === p1Before.full;
+    const liveOk = !!liveAfter && liveAfter.full === liveBefore.full && dpiAfter === dpiBefore;
+    log(p2ok ? '  ✓ profile 2 stages now equal profile 1' : '  ✗ profile 2 stages do not match', p2ok ? 'ok' : 'bad');
+    log(p1ok ? '  ✓ profile 1 unchanged' : '  ✗ profile 1 changed', p1ok ? 'ok' : 'bad');
+    log(liveOk ? `  ✓ live settings unchanged (dpi ${dpiAfter})` : `  ✗ live settings changed (dpi ${dpiBefore} → ${dpiAfter})`, liveOk ? 'ok' : 'bad');
+
+    // Always clean up. Profile 1 is still active (the bottom button was not pressed).
+    const del = await exchange('WRITE delete profile 2', APPROVED.deleteP2);
+    const l2 = await readProfiles();
+    const delOk = !!del && sameList(l2, [1]);
+    const dpiEnd = await liveDpi();
+    log(delOk ? '  ✓ profile 2 deleted, list [1]' : '  ✗ list is NOT back to [1]', delOk ? 'ok' : 'bad');
+    log(`=== result: write ${p2ok ? 'VERIFIED' : 'NOT verified'}, profile 1 ${p1ok ? 'intact' : 'CHECK'}, live ${liveOk && dpiEnd === dpiBefore ? 'intact' : 'CHECK'}, delete ${delOk ? 'VERIFIED' : 'CHECK'} ===`,
+      p2ok && p1ok && liveOk && delOk ? 'ok' : 'bad');
+    if (!delOk) log('Profile 2 may still be enabled. Do not press the bottom button; tell Claude.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('swwhich').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try { log('\n=== Which profile is active? (read-only) ==='); await activeProfile(); }
+  finally { writeBusy = false; }
+};
+
+document.getElementById('swcreate').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Switching test step 1: create profile 2 (kept) ===');
+    const st = await activeProfile();
+    if (!st || !sameList(st.list, [1]) || st.active !== 1) { log('Need list [1] with profile 1 active; NOT writing.', 'bad'); return; }
+    if (!await exchange('WRITE create profile 2', APPROVED.createP2)) { log('Create failed.', 'bad'); return; }
+    const after = await activeProfile();
+    if (after && sameList(after.list, [1, 2])) log('✓ profile 2 created and kept. Now press the bottom button once, then click "Which profile is active?".', 'ok');
+    else log('✗ list is not [1, 2]; tell Claude before pressing anything.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('swdelete').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Switching test step 4: delete profile 2 ===');
+    const st = await activeProfile();
+    if (!st || !sameList(st.list, [1, 2])) { log('Need list [1, 2]; NOT writing.', 'bad'); return; }
+    if (st.active !== 1) { log('Profile 1 is not confirmed active. Press the bottom button until it is; NOT deleting.', 'bad'); return; }
+    await exchange('WRITE delete profile 2', APPROVED.deleteP2);
+    const after = await activeProfile();
+    const ok = after && sameList(after.list, [1]) && after.active === 1;
+    log(ok ? '=== result: profile 2 deleted, profile 1 active ===' : '=== result: CHECK, state not as expected ===', ok ? 'ok' : 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('proftest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Profile create/delete test (profile 2) ===');
+    const before = await readProfiles();
+    if (!sameList(before, [1])) { log('Baseline is not exactly [1]; NOT writing.', 'bad'); return; }
+    const p1Before = await logDpi(1);
+
+    let created = false;
+    if (await exchange('WRITE create profile 2', APPROVED.createP2)) {
+      log('  ✓ device acknowledged create', 'ok');
+      const after = await readProfiles();
+      created = sameList(after, [1, 2]);
+      log(created ? '  ✓ profile list is [1, 2]' : '  ✗ profile list is not [1, 2]', created ? 'ok' : 'bad');
+      await logDpi(2);
+    } else {
+      log('Create failed. Reading the list to see the state:', 'bad');
+      const after = await readProfiles();
+      if (sameList(after, [1])) { log('Still [1]; nothing to undo.', 'muted'); return; }
+    }
+
+    // Undo: delete profile 2.
+    const del = await exchange('WRITE delete profile 2', APPROVED.deleteP2);
+    const final = await readProfiles();
+    const deleted = sameList(final, [1]);
+    log(deleted ? '  ✓ profile list is back to [1]' : '  ✗ profile list is NOT back to [1]', deleted ? 'ok' : 'bad');
+    const p1After = await logDpi(1);
+    const p1Same = p1Before !== null && p1Before === p1After;
+    log(p1Same ? '  ✓ profile 1 DPI stages unchanged' : '  ✗ profile 1 DPI stages changed or unreadable', p1Same ? 'ok' : 'bad');
+    log(`=== result: create ${created ? 'VERIFIED' : 'NOT verified'}, delete ${del && deleted ? 'VERIFIED' : 'NOT verified'}, profile 1 ${p1Same ? 'intact' : 'CHECK'} ===`,
+      created && del && deleted && p1Same ? 'ok' : 'bad');
+    if (!deleted) log('Profile 2 may still be enabled. Do not press the bottom button; tell Claude.', 'bad');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('dpitest').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== DPI write test ===');
+    if (!(await exchange('WRITE set DPI 3200×3200', APPROVED.dpi3200))) {
+      log('Write 1 failed; not continuing. (The read below shows the current state.)', 'bad');
+      await runQuery('dpi');
+      return;
+    }
+    log('  ✓ device acknowledged set-DPI', 'ok');
+    const ok1 = await readDpiExpect(3200);
+    log('  Move the mouse now: it should feel slower. Restoring in 3 s…', 'muted');
+    await sleep(3000);
+    const restored = await exchange('WRITE restore DPI 4000×4000', APPROVED.dpi4000);
+    const ok2 = await readDpiExpect(4000);
+    log(`=== result: write ${ok1 ? 'VERIFIED' : 'NOT verified'}, restore ${restored && ok2 ? 'VERIFIED' : 'NOT verified'} ===`,
+      ok1 && restored && ok2 ? 'ok' : 'bad');
+  } finally { writeBusy = false; }
+};
+document.querySelectorAll('[data-q]').forEach(b => { b.onclick = () => runQuery(b.dataset.q); });
+document.getElementById('readall').onclick = async () => {
+  log('\n=== Phase 2 state (read-only) ===');
+  for (const name of ['dpi', 'stages', 'polling', 'idle', 'lowbatt', 'scrollMode', 'scrollAccel', 'smartReel', 'brightZero', 'brightWheel', 'brightLogo']) {
+    await runQuery(name);
+  }
+  log('=== done ===');
+};
+
+// ---- Phase 3 read-only: profiles, per-profile DPI, button scan, mapping backup ----
+const BTN_NAMES = { 0x01:'left', 0x02:'right', 0x03:'middle', 0x04:'rear side', 0x05:'front side', 0x09:'wheel up',
+  0x0a:'wheel down', 0x0e:'bottom oval', 0x0f:'side clutch', 0x34:'tilt left', 0x35:'tilt right',
+  0x60:'below wheel (lower)', 0x6a:'below wheel (upper)' };
+const MOUSE_BTN = { 1:'left', 2:'right', 3:'middle', 4:'back', 5:'forward', 9:'wheel up', 0x0a:'wheel down', 0x68:'tilt left', 0x69:'tilt right' };
+function describeFn(d) { // d = [category, len, d0..d4]
+  const [cat, len, a, b, c, e] = d;
+  const u16 = (x, y) => (x << 8) | y;
+  switch (cat) {
+    case 0x00: return 'disabled';
+    case 0x01: return `mouse: ${MOUSE_BTN[a] ?? '0x' + a.toString(16)}`;
+    case 0x02: return `key: mod=0x${a.toString(16)} usage=0x${b.toString(16)}`;
+    case 0x03: case 0x04: case 0x05: case 0x0f: return `macro (cat 0x${cat.toString(16)}) id=${u16(a, b)}`;
+    case 0x06: return a === 0x03 && len === 2 ? `DPI stage ${b}` : a === 0x03 ? `DPI clutch ${u16(b, c)}×${u16(e, d[6])}` : `DPI op 0x${a.toString(16)}`;
+    case 0x07: return a === 0x03 ? `profile ${b}` : `profile op 0x${a.toString(16)}`;
+    case 0x09: return `system 0x${a.toString(16)}`;
+    case 0x0a: return `consumer 0x${u16(a, b).toString(16)}`;
+    case 0x0b: return `double-click ${MOUSE_BTN[a] ?? a}`;
+    case 0x0c: return 'hypershift';
+    case 0x0d: return `key turbo mod=0x${a.toString(16)} usage=0x${b.toString(16)} ${u16(c, e)}ms`;
+    case 0x0e: return `mouse turbo ${MOUSE_BTN[a] ?? a} ${u16(b, c)}ms`;
+    case 0x12: return 'scroll-mode toggle';
+    default: return `unknown cat 0x${cat.toString(16)}`;
+  }
+}
+let p3backup = null;
+
+document.getElementById('p3read').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  try {
+    log('\n=== Phase 3 read-only probe ===');
+    const total = await exchange('profile total count', getPacket(0x05, 0x8a, 0x01, []));
+    const avail = await exchange('profile available count', getPacket(0x05, 0x80, 0x01, []));
+    const list = await exchange('profile list', getPacket(0x05, 0x81, 0x06, []));
+    let profiles = [1];
+    if (list) {
+      const n = avail ? avail[8] : 0;
+      profiles = [...list.slice(9, 9 + Math.min(n, 5))].filter(p => p >= 1 && p <= 5);
+      if (!profiles.length) profiles = [1];
+    }
+    log(`  total=${total ? total[8] : '?'} available=${avail ? avail[8] : '?'} list=${list ? hexBytes(list.slice(8, 14)) : '?'} → profiles ${profiles.join(', ')}`, 'ok');
+
+    log('\n-- DPI per profile byte (00 = direct) --');
+    for (let p = 0; p <= 5; p++) {
+      const r = await exchange(`dpi profile ${p}`, getPacket(0x04, 0x85, 0x07, [p]), true);
+      log(`  profile ${p}: ${r ? `${(r[9] << 8) | r[10]}×${(r[11] << 8) | r[12]}` : 'status ' + lastStatus + ' (' + (STATUS[lastStatus] ?? '?') + ')'}`, r ? 'ok' : 'muted');
+    }
+
+    log('\n-- Button ID scan: profile 1, normal layer, IDs 0x01–0x7F --');
+    const found = [];
+    for (let id = 0x01; id <= 0x7f; id++) {
+      const r = await exchange(`button 0x${id.toString(16)}`, getPacket(0x02, 0x8c, 0x0a, [0x01, id, 0x00]), true);
+      if (r) found.push(id);
+    }
+    log(`  accepted IDs: ${found.map(x => '0x' + x.toString(16).padStart(2, '0') + (BTN_NAMES[x] ? ` (${BTN_NAMES[x]})` : '')).join(', ') || 'none'}`, found.length ? 'ok' : 'bad');
+
+    log('\n-- Mapping backup: every enabled profile × {normal, hypershift} × accepted buttons --');
+    const entries = [];
+    for (const p of profiles) {
+      for (const hs of [0, 1]) {
+        log(`  profile ${p} ${hs ? 'HYPERSHIFT' : 'normal'}:`);
+        for (const id of found) {
+          const r = await exchange(`map p${p} b${id} hs${hs}`, getPacket(0x02, 0x8c, 0x0a, [p, id, hs]), true);
+          if (!r) { log(`    0x${id.toString(16).padStart(2, '0')}: status ${lastStatus}`, 'bad'); continue; }
+          const data = [...r.slice(11, 18)];
+          entries.push({ profile: p, button: id, hypershift: hs, data, rawArgs: hexBytes(r.slice(8, 18)) });
+          log(`    0x${id.toString(16).padStart(2, '0')} ${(BTN_NAMES[id] ?? '?').padEnd(20)} ${hexBytes(r.slice(8, 18))}  → ${describeFn(data)}`);
+        }
+      }
+    }
+    p3backup = { device: 'Basilisk V3 Pro 0x00AB', takenAt: new Date().toISOString(), profiles, buttons: found, entries };
+    document.getElementById('p3save').disabled = false;
+    log(`=== done: ${entries.length} mappings backed up (click "Save backup JSON") ===`, 'ok');
+  } finally { writeBusy = false; }
+};
+
+// Read what each profile slot (1–5) contains, using only GET commands.
+document.getElementById('slotsread').onclick = async () => {
+  if (writeBusy) return;
+  writeBusy = true;
+  const st = r => r ? null : `status ${lastStatus} (${STATUS[lastStatus] ?? '?'})`;
+  try {
+    log('\n=== Profile slots (read-only) ===');
+    const list = await exchange('profile list', getPacket(0x05, 0x81, 0x06, []), true);
+    log(`  profile list args: ${list ? hexBytes(list.slice(8, 14)) : st(list)}`);
+    const BTN_IDS = [0x01, 0x02, 0x03, 0x04, 0x05, 0x09, 0x0a, 0x0e, 0x0f, 0x34, 0x35, 0x60, 0x6a];
+    const p1map = {};
+    for (let p = 1; p <= 5; p++) {
+      log(`\n-- profile ${p} --`);
+      const info = await exchange(`info p${p}`, getPacket(0x05, 0x88, 0x45, [p, 0x00, 0x00]), true);
+      if (info) {
+        const size = (info[11] << 8) | info[12];
+        log(`  info: total size ${size} B; first bytes: ${hexBytes(info.slice(13, 13 + Math.min(32, size || 32)))}`);
+        const txt = new TextDecoder('utf-16le').decode(info.slice(13, 13 + 64)).replace(/[^\x20-\x7e]/g, '·');
+        log(`  info as UTF-16LE: "${txt}"`, 'muted');
+      } else log(`  info: ${st(info)}`, 'muted');
+      const dpi = await exchange(`dpi p${p}`, getPacket(0x04, 0x85, 0x07, [p]), true);
+      const stg = await exchange(`stages p${p}`, getPacket(0x04, 0x86, 0x26, [p]), true);
+      log(`  dpi: ${dpi ? `${(dpi[9] << 8) | dpi[10]}×${(dpi[11] << 8) | dpi[12]}` : st(dpi)}   stages: ${stg ? parseStages(stg.slice(8, 88)) : st(stg)}`);
+      const poll = await exchange(`polling p${p}`, getPacket(0x00, 0x85, 0x01, [p]), true);
+      const reel = await exchange(`smart-reel p${p}`, getPacket(0x02, 0x97, 0x02, [p]), true);
+      log(`  polling byte: ${poll ? '0x' + poll[8].toString(16) : st(poll)}   smart-reel: ${reel ? hexBytes(reel.slice(8, 10)) : st(reel)}`);
+      for (const led of [0x01, 0x04, 0x0a]) {
+        const e = await exchange(`effect p${p} led${led}`, getPacket(0x0f, 0x82, 0x0c, [p, led]), true);
+        const b = await exchange(`bright p${p} led${led}`, getPacket(0x0f, 0x84, 0x03, [p, led]), true);
+        log(`  LED 0x${led.toString(16).padStart(2, '0')}: effect ${e ? hexBytes(e.slice(8, 17)) : st(e)}   brightness ${b ? b[10] : st(b)}`);
+      }
+      const diffs = [];
+      let fails = 0;
+      for (const id of BTN_IDS) {
+        const m = await exchange(`map p${p} b${id}`, getPacket(0x02, 0x8c, 0x0a, [p, id, 0]), true);
+        if (!m) { fails++; continue; }
+        const raw = hexBytes(m.slice(11, 18));
+        if (p === 1) p1map[id] = raw;
+        else if (p1map[id] !== raw) diffs.push(`0x${id.toString(16).padStart(2, '0')}: ${describeFn([...m.slice(11, 18)])}`);
+      }
+      log(p === 1 ? `  buttons: read ${BTN_IDS.length - fails}/${BTN_IDS.length} (reference)` :
+        `  buttons (normal layer): ${fails ? fails + ' reads failed; ' : ''}${diffs.length ? 'differs from profile 1 → ' + diffs.join(', ') : 'same as profile 1'}`);
+    }
+    log('=== done ===');
+  } finally { writeBusy = false; }
+};
+
+document.getElementById('p3save').onclick = () => {
+  if (!p3backup) return;
+  const blob = new Blob([JSON.stringify(p3backup, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `basilisk-mapping-backup-${p3backup.takenAt.replace(/[:.]/g, '-')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---- Bluetooth check (read-only) ----
+// Over Bluetooth the mouse is a different HID device (different product ID, possibly a different vendor ID), so the
+// picker shows every device. Step 1 only lists what Chrome exposes. Step 2 sends the two GET commands below, and only
+// if the device has the same control report as the dongle (feature report ID 0, 90 bytes); otherwise it sends nothing.
+let btDevice = null;
+function featureReports(d) {
+  const all = [];
+  const walk = (c, top) => {
+    for (const f of c.featureReports || []) {
+      const bits = (f.items || []).reduce((a, i) => a + i.reportSize * i.reportCount, 0);
+      all.push({ top, page: c.usagePage, usage: c.usage, id: f.reportId, bytes: Math.ceil(bits / 8) });
+    }
+    (c.children || []).forEach(ch => walk(ch, top));
+  };
+  d.collections.forEach(c => walk(c, `${hex(c.usagePage)}:${hex(c.usage)}`));
+  return all;
+}
+document.getElementById('btpick').onclick = async () => {
+  if (!('hid' in navigator)) { log('WebHID not available in this browser (use Chrome/Edge, served from localhost).', 'bad'); return; }
+  log('\n=== Bluetooth check, step 1 (nothing is sent to the device) ===');
+  try {
+    const picked = await navigator.hid.requestDevice({ filters: [] });
+    if (!picked.length) { log('Nothing picked. Pick the entry for the Basilisk (it may be named "BSK V3 PRO" or similar).', 'bad'); return; }
+    btDevice = picked[0];
+    const d = btDevice;
+    log(`${d.productName}  VID ${hex(d.vendorId)} PID ${hex(d.productId)}`);
+    if (d.vendorId === 0x1532 && [0x00aa, 0x00ab].includes(d.productId))
+      log('  ⚠ This is the dongle/cable ID, not Bluetooth. Unplug the dongle and pick the Bluetooth entry.', 'bad');
+    if (!d.collections.length) log('  (no collections exposed)', 'bad');
+    d.collections.forEach(c => dumpCollection(c, 0));
+    const feats = featureReports(d);
+    const razer = feats.find(f => f.id === 0 && f.bytes === 90);
+    log(`\nFeature reports visible: ${feats.length ? feats.map(f => `id ${f.id} ${f.bytes}B in ${f.top}`).join(', ') : 'none'}`);
+    if (razer) log('✓ Same 90-byte control report as the dongle is visible. Next: click "BT 2".', 'ok');
+    else if (feats.length) log('✗ No 90-byte report ID 0. A different control report exists; send me this log (step 2 will not send anything).', 'bad');
+    else log('✗ No feature reports visible over Bluetooth, so the app cannot change settings this way. Send me this log.', 'bad');
+  } catch (e) { log('requestDevice failed: ' + e, 'bad'); }
+};
+document.getElementById('btread').onclick = async () => {
+  const d = btDevice;
+  if (!d) { log('Run "BT 1" first.', 'bad'); return; }
+  log('\n=== Bluetooth check, step 2 (GET only) ===');
+  if (!featureReports(d).some(f => f.id === 0 && f.bytes === 90)) { log('Not sending: this device has no 90-byte report ID 0.', 'bad'); return; }
+  for (const name of ['firmware', 'battery']) {
+    const q = QUERIES[name];
+    const res = await exchangeInner(d, `${name} over Bluetooth`, buildReport(q), log, log);
+    log(res ? '  ✓ ' + q.parse(res.slice(8, 88)) : `  ✗ ${name}: no valid reply`, res ? 'ok' : 'bad');
+  }
+  log('=== done: send me this log ===');
+};
+
+document.getElementById('clear').onclick = () => { out.textContent = ''; };
+</script>
+</body>
+</html>

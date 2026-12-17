@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+web/dist/
+release/
+release-*
+probe/hid-read/*
+!probe/hid-read/main.swift
+probe/rk-read
+*.zip
+*.dmg
+.claude/settings.local.json

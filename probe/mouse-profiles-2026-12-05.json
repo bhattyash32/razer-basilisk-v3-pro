@@ -1,0 +1,453 @@
+{
+  "format": "mouse-control-profiles",
+  "version": 1,
+  "device": "Basilisk V3 Pro (HyperSpeed)",
+  "exported": "2026-12-05T16:05:03.102Z",
+  "active": null,
+  "profiles": {
+    "1": {
+      "stages": {
+        "active": 4,
+        "stages": [
+          {
+            "x": 1800,
+            "y": 1800
+          },
+          {
+            "x": 2500,
+            "y": 2500
+          },
+          {
+            "x": 3000,
+            "y": 3000
+          },
+          {
+            "x": 4000,
+            "y": 4000
+          },
+          {
+            "x": 4500,
+            "y": 4500
+          }
+        ]
+      },
+      "dpi": {
+        "x": 4000,
+        "y": 4000
+      },
+      "smartReel": true,
+      "lighting": [
+        {
+          "led": 1,
+          "name": "Scroll wheel",
+          "effect": null,
+          "brightness": 0
+        },
+        {
+          "led": 4,
+          "name": "Logo",
+          "effect": null,
+          "brightness": 0
+        },
+        {
+          "led": 10,
+          "name": "Underglow",
+          "effect": null,
+          "brightness": 0
+        }
+      ],
+      "buttons": [
+        {
+          "button": 1,
+          "layer": 0,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 2,
+          "layer": 0,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              2,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 3,
+          "layer": 0,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              3,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 4,
+          "layer": 0,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              4,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 5,
+          "layer": 0,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              5,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 9,
+          "layer": 0,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              9,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 10,
+          "layer": 0,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              10,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 52,
+          "layer": 0,
+          "fn": {
+            "cat": 2,
+            "len": 2,
+            "data": [
+              0,
+              80,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 53,
+          "layer": 0,
+          "fn": {
+            "cat": 2,
+            "len": 2,
+            "data": [
+              0,
+              79,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 106,
+          "layer": 0,
+          "fn": {
+            "cat": 18,
+            "len": 1,
+            "data": [
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 96,
+          "layer": 0,
+          "fn": {
+            "cat": 6,
+            "len": 1,
+            "data": [
+              6,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 15,
+          "layer": 0,
+          "fn": {
+            "cat": 12,
+            "len": 1,
+            "data": [
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 14,
+          "layer": 0,
+          "fn": {
+            "cat": 7,
+            "len": 1,
+            "data": [
+              4,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 1,
+          "layer": 1,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 2,
+          "layer": 1,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              2,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 3,
+          "layer": 1,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              3,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 4,
+          "layer": 1,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              4,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 5,
+          "layer": 1,
+          "fn": {
+            "cat": 1,
+            "len": 1,
+            "data": [
+              5,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 9,
+          "layer": 1,
+          "fn": {
+            "cat": 10,
+            "len": 2,
+            "data": [
+              0,
+              233,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 10,
+          "layer": 1,
+          "fn": {
+            "cat": 10,
+            "len": 2,
+            "data": [
+              0,
+              234,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 52,
+          "layer": 1,
+          "fn": {
+            "cat": 14,
+            "len": 1,
+            "data": [
+              104,
+              0,
+              20,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 53,
+          "layer": 1,
+          "fn": {
+            "cat": 14,
+            "len": 1,
+            "data": [
+              105,
+              0,
+              20,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 106,
+          "layer": 1,
+          "fn": {
+            "cat": 6,
+            "len": 1,
+            "data": [
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 96,
+          "layer": 1,
+          "fn": {
+            "cat": 6,
+            "len": 1,
+            "data": [
+              2,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 15,
+          "layer": 1,
+          "fn": {
+            "cat": 12,
+            "len": 1,
+            "data": [
+              1,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "button": 14,
+          "layer": 1,
+          "fn": {
+            "cat": 7,
+            "len": 1,
+            "data": [
+              4,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
