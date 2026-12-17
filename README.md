@@ -55,7 +55,7 @@ What each connection can change:
 
 ## Install
 
-1. Download [`release/Mouse Control.dmg`](release/Mouse%20Control.dmg) and open it.
+1. Download the DMG from the [latest release](https://github.com/bhattyash32/razer-basilisk-v3-pro/releases/latest) and open it.
 2. Drag **Mouse Control** onto **Applications**.
 3. First launch: the app is self-signed rather than signed with an Apple Developer ID, so macOS blocks it once. Open it,
    then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or run:
@@ -75,6 +75,14 @@ SHA-256 of `Mouse Control.dmg`:
 ```
 
 Check your download with `shasum -a 256 "Mouse Control.dmg"`.
+
+The DMG is also published to GitHub Packages as
+[`ghcr.io/bhattyash32/mouse-control`](https://github.com/bhattyash32/razer-basilisk-v3-pro/pkgs/container/mouse-control).
+Download it with [ORAS](https://oras.land):
+
+```bash
+oras pull ghcr.io/bhattyash32/mouse-control:latest
+```
 
 ## Build from source
 
