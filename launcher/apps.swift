@@ -161,6 +161,7 @@ final class AppWatcher {
 final class StatusMenu: NSObject, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   private let menu = NSMenu()
+  private weak var dpiItem: NSMenuItem?
 
   override init() {
     super.init()
@@ -171,6 +172,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     menu.delegate = self
     item.menu = menu
     AppWatcher.shared.onChange = { [weak self] in self?.refreshTitle() }
+    DpiWatcher.shared.onChange = { [weak self] dpi in
+      BatteryReader.shared.dpiChanged(dpi)
+      self?.dpiItem?.title = "\(dpi) DPI" // live while the menu is open
+      DpiOverlay.shared.show(dpi)
+    }
+    DpiWatcher.shared.start()
     refreshTitle()
   }
 
@@ -188,6 +195,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     bat.isEnabled = false
     let dpi = m.addItem(withTitle: "DPI: checking…", action: nil, keyEquivalent: "")
     dpi.isEnabled = false
+    dpiItem = dpi
     dpi.image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: nil)
     func show(_ b: Battery?, fresh: Bool) {
       if let b {
@@ -217,6 +225,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     let o = m.addItem(withTitle: "Choose apps…", action: #selector(openApps), keyEquivalent: "")
     o.target = self
     m.addItem(.separator())
+    let ov = m.addItem(withTitle: "Show DPI on Screen", action: #selector(toggleOverlay), keyEquivalent: "")
+    ov.target = self
+    ov.state = DpiOverlay.enabled ? .on : .off
     let login = m.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
     login.state = LoginItem.enabled ? .on : .off
@@ -233,6 +244,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     r.enabled.toggle()
     AppWatcher.shared.update(r)
   }
+  @objc private func toggleOverlay() { DpiOverlay.enabled.toggle() }
   @objc private func toggleLogin() { LoginItem.set(!LoginItem.enabled) }
   @objc private func openApps() { openUI(hash: "apps") }
   @objc private func openMain() { openUI() }

@@ -26,7 +26,8 @@ These screenshots are from demo mode (`?demo`), which uses a simulated mouse.
 - **Power and wheel**: sleep timer, scroll mode, scroll acceleration and Smart Reel.
 - **Profiles**: up to 5 stored on the mouse. You can copy, delete, back up to a file and restore.
 - **Switch profile by app**: changes the profile when you switch to another app.
-- **Menu bar**: battery level and current DPI. It starts at login in the background.
+- **Menu bar**: battery level and current DPI, updated live. It starts at login in the background.
+- **DPI on screen**: a small overlay in the bottom-right corner for a moment when the DPI changes. You can turn it off in the menu.
 
 ## Connections
 
@@ -71,7 +72,7 @@ Requires macOS 13 or later, on Apple Silicon or Intel.
 SHA-256 of `Mouse Control.dmg`:
 
 ```
-238a4714a78911a4dffd0021e1dd2d5cc7291eeeebfc31359e557574285f7497
+2c4ee9f3b824399aaf90477e80e9ada25204ba7e8d6e9fdf67c2a2ca7b4d9d1d
 ```
 
 Check your download with `shasum -a 256 "Mouse Control.dmg"`.

@@ -9,12 +9,13 @@
 
 import AppKit
 
-struct Battery { let percent: Int; let charging: Bool; let dpi: Int?; let via: String; let at: Date }
+struct Battery { let percent: Int; let charging: Bool; var dpi: Int?; let via: String; let at: Date }
 
 final class BatteryReader {
   static let shared = BatteryReader()
   private(set) var last: Battery?
   private var reading = false
+  private var started = Date()
   private var waiting: [(Battery?) -> Void] = []
 
   /// Reads the battery; `done` runs on the main thread with nil when the mouse didn't answer (asleep, off, out of range).
@@ -22,10 +23,17 @@ final class BatteryReader {
     waiting.append(done)
     if reading { return }
     reading = true
+    started = Date()
     if ble().canReach { readBle() } else { readDongle() }
   }
 
-  private func finish(_ b: Battery?) {
+  /// The mouse announced a new DPI (dpi.swift).
+  func dpiChanged(_ dpi: Int) { last?.dpi = dpi }
+
+  private func finish(_ reply: Battery?) {
+    var b = reply
+    // A change announced while this read was running is newer than what the read returned.
+    if let l = DpiWatcher.shared.last, l.at > started { b?.dpi = l.dpi }
     if let b { last = b }
     reading = false
     let w = waiting

@@ -16,7 +16,7 @@ rm -rf release && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R web/dist "$APP/Contents/Resources/web"
 
 for arch in arm64 x86_64; do
-  swiftc -O -target $arch-apple-macos13 launcher/main.swift launcher/ble.swift launcher/apps.swift launcher/hid.swift launcher/hidswitch.swift launcher/battery.swift launcher/login.swift launcher/window.swift -o "release/launcher-$arch"
+  swiftc -O -target $arch-apple-macos13 launcher/main.swift launcher/ble.swift launcher/apps.swift launcher/hid.swift launcher/hidswitch.swift launcher/battery.swift launcher/dpi.swift launcher/login.swift launcher/window.swift -o "release/launcher-$arch"
 done
 lipo -create release/launcher-arm64 release/launcher-x86_64 -output "$APP/Contents/MacOS/MouseControl"
 rm release/launcher-*
@@ -41,8 +41,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>MouseControl</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.2.0</string>
+  <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSUIElement</key><true/>
@@ -61,8 +61,10 @@ echo "signed: ${SIGN_ID:-ad-hoc}"
 (cd release && ditto -c -k --keepParent "Mouse Control.app" "Mouse Control.zip")
 
 # Disk image for installing on another Mac: the app next to an Applications shortcut, to drag one onto the other.
-DMG_SRC=release/dmg && rm -rf $DMG_SRC && mkdir -p $DMG_SRC
-ditto "$APP" "$DMG_SRC/Mouse Control.app"
+# Staged outside the project: iCloud would put its attributes back on the app and break the strict signature check.
+DMG_SRC=$(mktemp -d)
+ditto --noextattr --norsrc "$APP" "$DMG_SRC/Mouse Control.app"
+codesign --verify --strict "$DMG_SRC/Mouse Control.app"
 ln -s /Applications "$DMG_SRC/Applications"
 cat > "$DMG_SRC/If macOS blocks it.txt" <<'TXT'
 Mouse Control isn't signed with a paid Apple Developer ID, so the first time you open it macOS says it can't check it.
@@ -76,9 +78,8 @@ Then quit Razer Synapse if it's installed. Mouse Control opens its window and co
 For the HyperSpeed dongle it needs Input Monitoring: System Settings > Privacy & Security > Input Monitoring >
 turn on Mouse Control, then quit and reopen it. (Bluetooth works without it.)
 TXT
-xattr -cr $DMG_SRC
-hdiutil create -quiet -volname "Mouse Control" -srcfolder $DMG_SRC -ov -format UDZO "release/Mouse Control.dmg"
-rm -rf $DMG_SRC
+hdiutil create -quiet -volname "Mouse Control" -srcfolder "$DMG_SRC" -ov -format UDZO "release/Mouse Control.dmg"
+rm -rf "$DMG_SRC"
 echo "built: $PWD/$APP"
 echo "zip:   $PWD/release/Mouse Control.zip"
 echo "dmg:   $PWD/release/Mouse Control.dmg"

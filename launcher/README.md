@@ -62,6 +62,9 @@ Chrome, Edge or Brave instead; there the browser talks to the dongle itself and 
   brings it back. Quit with ⌘Q or from the menu-bar icon.
 - **Menu-bar icon**: shows the battery level and the current DPI (read when you open the menu, over Bluetooth or the dongle), the app in front, the last profile switch, a **Switch profile by app** toggle,
   **Choose apps…**, **Open Mouse Control** and **Quit**. The app has no Dock icon.
+- **Live DPI**: the mouse announces DPI changes itself, so the menu updates at once and nothing is polled. A small overlay
+  shows the new DPI in the bottom-right corner for 2 seconds; **Show DPI on Screen** in the menu turns it off. Over the
+  dongle this needs Input Monitoring.
 - **Apps page** (in the UI): turn switching on, pick a profile per app, and one for every other app. Rules are kept in
   `~/Library/Application Support/Mouse Control/app-profiles.json`.
 - **Profiles page**: list, detect the active profile, create a profile as a copy, delete, and **Make active** (Bluetooth).
