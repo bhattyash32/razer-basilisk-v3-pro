@@ -439,4 +439,4 @@ writes Bluetooth can't do (brightness/buttons on 2–5, DPI, smart-reel) are ski
 - USB cable (2026-12-27, PID `0x00AA`): same interfaces and report sizes as the dongle; with the cable in, the dongle answers
   firmware reads with status 4. All reads work through the app. Approved write over the cable: 04/06 profile 2 stage 5
   6400 → 6000 → 6400, both read back ✓, profile 1 and live unchanged ✓. The app prefers the cable (`launcher/hid.swift`).
-  Live DPI over the cable: the same report 05 on each DPI-button press ✓. Falling back to the dongle on unplugging: not confirmed yet.
+  Live DPI over the cable: the same report 05 on each DPI-button press ✓. Unplugging: the app moves to the dongle without a restart ✓.
