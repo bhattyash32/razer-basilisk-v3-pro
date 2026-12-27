@@ -28,6 +28,7 @@ These screenshots are from demo mode (`?demo`), which uses a simulated mouse.
 - **Switch profile by app**: changes the profile when you switch to another app.
 - **Menu bar**: battery level and current DPI, updated live. It starts at login in the background.
 - **DPI on screen**: a small overlay in the bottom-right corner for a moment when the DPI changes. You can turn it off in the menu.
+- **Low battery notification**: at 20% and again at 10%, unless the mouse is charging. You can turn it off in the menu.
 
 ## Connections
 
@@ -72,7 +73,7 @@ Requires macOS 13 or later, on Apple Silicon or Intel.
 SHA-256 of `Mouse Control.dmg`:
 
 ```
-fdcc59038724985d80470c4615d27f827dc32bf93b5ffd0c2663cda9b366ca84
+9e4d1f3d84205d8ac4b080ef7261cae76944bf1530b5a82f1f462545b57269c6
 ```
 
 Check your download with `shasum -a 256 "Mouse Control.dmg"`.

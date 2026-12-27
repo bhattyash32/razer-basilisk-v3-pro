@@ -228,6 +228,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     let ov = m.addItem(withTitle: "Show DPI on Screen", action: #selector(toggleOverlay), keyEquivalent: "")
     ov.target = self
     ov.state = DpiOverlay.enabled ? .on : .off
+    let low = m.addItem(withTitle: "Low Battery Notification", action: #selector(toggleLowBattery), keyEquivalent: "")
+    low.target = self
+    low.state = LowBatteryAlert.shared.enabled ? .on : .off
     let login = m.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
     login.state = LoginItem.enabled ? .on : .off
@@ -245,6 +248,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     AppWatcher.shared.update(r)
   }
   @objc private func toggleOverlay() { DpiOverlay.enabled.toggle() }
+  @objc private func toggleLowBattery() { LowBatteryAlert.shared.toggle() }
   @objc private func toggleLogin() { LoginItem.set(!LoginItem.enabled) }
   @objc private func openApps() { openUI(hash: "apps") }
   @objc private func openMain() { openUI() }

@@ -9,6 +9,7 @@
 //   USB:       04/85 [00] → [00, xHi, xLo, yHi, yLo] (live settings)
 
 import AppKit
+import CoreBluetooth
 
 struct Battery { let percent: Int; let charging: Bool; var dpi: Int?; let via: String; let at: Date }
 
@@ -20,12 +21,26 @@ final class BatteryReader {
   private var waiting: [(Battery?) -> Void] = []
 
   /// Reads the battery; `done` runs on the main thread with nil when the mouse didn't answer (asleep, off, out of range).
-  func read(_ done: @escaping (Battery?) -> Void) {
+  /// `quiet`: a background read, which must not make macOS ask for Bluetooth permission.
+  func read(quiet: Bool = false, _ done: @escaping (Battery?) -> Void) {
     waiting.append(done)
     if reading { return }
     reading = true
     started = Date()
-    if !RazerHid.cablePresent, ble().canReach { readBle() } else { readUsb() }
+    let bluetoothOK = !quiet || CBCentralManager.authorization == .allowedAlways
+    if !RazerHid.cablePresent, bluetoothOK, ble().canReach { readBle() } else { readUsb() }
+  }
+
+  /// Reads the battery every 10 minutes for the low-battery notification. A mouse that's asleep or off just doesn't answer.
+  func startBackgroundReads() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+      if LowBatteryAlert.shared.enabled { self.read(quiet: true) { _ in } }
+    }
+    let t = Timer(timeInterval: 600, repeats: true) { _ in
+      if LowBatteryAlert.shared.enabled { self.read(quiet: true) { _ in } }
+    }
+    t.tolerance = 60
+    RunLoop.main.add(t, forMode: .common)
   }
 
   /// The mouse announced a new DPI (dpi.swift).
@@ -35,7 +50,10 @@ final class BatteryReader {
     var b = reply
     // A change announced while this read was running is newer than what the read returned.
     if let l = DpiWatcher.shared.last, l.at > started { b?.dpi = l.dpi }
-    if let b { last = b }
+    if let b {
+      last = b
+      LowBatteryAlert.shared.check(percent: b.percent, charging: b.charging)
+    }
     reading = false
     let w = waiting
     waiting = []

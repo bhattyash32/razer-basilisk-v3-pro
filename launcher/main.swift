@@ -217,6 +217,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     buildMenu()
     status = StatusMenu()
     AppWatcher.shared.start()
+    LowBatteryAlert.shared.start()
+    BatteryReader.shared.startBackgroundReads()
     let params = NWParameters.tcp
     params.allowLocalEndpointReuse = true
     params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: PORT)!)

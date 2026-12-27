@@ -62,6 +62,10 @@ Chrome, Edge or Brave instead; there the browser talks to the dongle itself and 
   brings it back. Quit with ⌘Q or from the menu-bar icon.
 - **Menu-bar icon**: shows the battery level and the current DPI (read when you open the menu, over Bluetooth, the dongle or the cable), the app in front, the last profile switch, a **Switch profile by app** toggle,
   **Choose apps…**, **Open Mouse Control** and **Quit**. The app has no Dock icon.
+- **Low battery notification**: one at 20% and one more at 10%, not while charging; charging (or a reading above 30%)
+  resets it. The app reads the battery every 10 minutes for this (a read only; a mouse that's asleep just doesn't
+  answer). macOS asks once to allow notifications. **Low Battery Notification** in the menu turns it off. To see a sample,
+  quit the app and run `open "/Applications/Mouse Control.app" --args --background --test-low-battery`.
 - **Live DPI**: the mouse announces DPI changes itself, so the menu updates at once and nothing is polled. A small overlay
   shows the new DPI in the bottom-right corner for 2 seconds; **Show DPI on Screen** in the menu turns it off. Over the
   dongle or the cable this needs Input Monitoring.

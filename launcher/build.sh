@@ -10,13 +10,17 @@ export PATH="/opt/homebrew/bin:$PATH"
 swiftc -target arm64-apple-macos13 launcher/hid.swift probe/allowlist-test/main.swift -o release-allowtest 2>/dev/null
 (cd web && node --experimental-strip-types ../probe/allowlist-test/cases.ts) | ./release-allowtest
 rm -f release-allowtest
+# When the low-battery notification fires.
+swiftc -target arm64-apple-macos13 launcher/alert.swift probe/low-battery-test/main.swift -o release-lowtest 2>/dev/null
+./release-lowtest
+rm -f release-lowtest
 
 APP="release/Mouse Control.app"
 rm -rf release && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R web/dist "$APP/Contents/Resources/web"
 
 for arch in arm64 x86_64; do
-  swiftc -O -target $arch-apple-macos13 launcher/main.swift launcher/ble.swift launcher/apps.swift launcher/hid.swift launcher/hidswitch.swift launcher/battery.swift launcher/dpi.swift launcher/login.swift launcher/window.swift -o "release/launcher-$arch"
+  swiftc -O -target $arch-apple-macos13 launcher/main.swift launcher/ble.swift launcher/apps.swift launcher/hid.swift launcher/hidswitch.swift launcher/battery.swift launcher/alert.swift launcher/dpi.swift launcher/login.swift launcher/window.swift -o "release/launcher-$arch"
 done
 lipo -create release/launcher-arm64 release/launcher-x86_64 -output "$APP/Contents/MacOS/MouseControl"
 rm release/launcher-*
@@ -41,8 +45,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>MouseControl</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3.0</string>
-  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleShortVersionString</key><string>0.4.0</string>
+  <key>CFBundleVersion</key><string>4</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSUIElement</key><true/>
