@@ -56,7 +56,7 @@ export class ButtonEditor {
       }
     }
     this.loadBaseline();
-    this.setNote(this.readOnly ? `Over Bluetooth, profile ${profile} can be viewed but not changed yet. Use the HyperSpeed dongle to change it.` : isActive ? '' : `Profile ${profile} is not the active profile, so "Try" is off. Save stores changes in profile ${profile}; they take effect when you switch to it.`);
+    this.setNote(this.readOnly ? `Over Bluetooth, profile ${profile} can be viewed but not changed yet. Use the HyperSpeed dongle or the USB cable to change it.` : isActive ? '' : `Profile ${profile} is not the active profile, so "Try" is off. Save stores changes in profile ${profile}; they take effect when you switch to it.`);
     this.render();
   }
 
@@ -320,7 +320,7 @@ export class ButtonEditor {
         ${modified ? `<button class="link" data-act="revert">Restore original</button>` : ''}
       </div>
       <p class="status" data-status-slot="${k}"></p>
-      <p class="muted small hint">${this.readOnly ? `Over Bluetooth, profile ${this.profile} can be viewed but not changed yet. Use the HyperSpeed dongle to change it.` : this.bluetooth ? (this.isActive ? 'Over Bluetooth, Save changes the button right away.' : `Save stores it in profile ${this.profile} for when you switch to it.`) + ' Try needs the HyperSpeed dongle.' : this.isActive ? 'Try changes the mouse until it is turned off. Save stores it in the profile.' : `Profile ${this.profile} isn't active, so Try is off. Save stores the change for when you switch to it.`}</p>`;
+      <p class="muted small hint">${this.readOnly ? `Over Bluetooth, profile ${this.profile} can be viewed but not changed yet. Use the HyperSpeed dongle or the USB cable to change it.` : this.bluetooth ? (this.isActive ? 'Over Bluetooth, Save changes the button right away.' : `Save stores it in profile ${this.profile} for when you switch to it.`) + ' Try needs the HyperSpeed dongle or the USB cable.' : this.isActive ? 'Try changes the mouse until it is turned off. Save stores it in the profile.' : `Profile ${this.profile} isn't active, so Try is off. Save stores the change for when you switch to it.`}</p>`;
     const last = this.lastStatus.get(k);
     if (last) { const st = ed.querySelector('[data-status-slot]')!; st.className = `status ${last[0]}`; st.textContent = last[1]; }
     ed.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => {

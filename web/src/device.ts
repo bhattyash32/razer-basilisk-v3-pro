@@ -5,8 +5,11 @@ import { build, hex, Status, STATUS_NAMES, REPORT_LEN, type Command } from './pr
 export const RAZER_VID = 0x1532;
 export const SUPPORTED: { pid: number; name: string; tested: boolean }[] = [
   { pid: 0x00ab, name: 'Basilisk V3 Pro (HyperSpeed dongle)', tested: true },
-  { pid: 0x00aa, name: 'Basilisk V3 Pro (wired)', tested: false },
+  { pid: 0x00aa, name: 'Basilisk V3 Pro (USB cable)', tested: true },
 ];
+
+/** With the cable in, the mouse answers there and the dongle doesn't reach it. */
+const CABLE_PID = 0x00aa;
 
 /** The same mouse over Bluetooth. It exposes no control report there (checked 2026-12-05), so it can't be configured;
  *  it is only offered in the picker so we can say so instead of silently failing. */
@@ -40,6 +43,8 @@ export class RazerDevice {
   get name() { return SUPPORTED.find((s) => s.pid === this.hid.productId)?.name ?? this.hid.productName; }
   get tested() { return SUPPORTED.find((s) => s.pid === this.hid.productId)?.tested ?? false; }
 
+  get cable() { return this.hid.productId === CABLE_PID; }
+
   /** Ask the user to pick the mouse (needs a user gesture). */
   static async request(log: LogFn): Promise<RazerDevice | null> {
     const picked = await navigator.hid.requestDevice({
@@ -58,7 +63,8 @@ export class RazerDevice {
   }
 
   private static async from(list: HIDDevice[], log: LogFn): Promise<RazerDevice | null> {
-    const d = list.find(isControlInterface);
+    const usable = list.filter(isControlInterface);
+    const d = usable.find((x) => x.productId === CABLE_PID) ?? usable[0];
     if (!d) return null;
     if (!d.opened) await d.open();
     return new RazerDevice(d, log);

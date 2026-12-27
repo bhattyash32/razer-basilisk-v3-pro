@@ -35,6 +35,17 @@ for (const [status, json, want] of [
 }
 console.log('ok   refused / asleep / mouse status → matching RazerError');
 
+// The app moves between dongle and cable by itself; the page follows what the replies say.
+assert.equal(d.name, 'Basilisk V3 Pro (HyperSpeed)');
+reply = () => ({ status: 200, json: { args: '', connection: 'USB cable' } });
+await d.send(get.battery(), 'battery');
+assert.equal(d.cable, true);
+assert.equal(d.name, 'Basilisk V3 Pro (USB cable)');
+reply = () => ({ status: 200, json: { args: '', connection: 'Dongle' } });
+await d.send(get.battery(), 'battery');
+assert.equal(d.cable, false);
+console.log('ok   label follows dongle / cable');
+
 // Commands go one at a time, in order.
 const order: number[] = [];
 reply = (b) => { order.push(b.id); return { status: 200, json: { args: '' } }; };

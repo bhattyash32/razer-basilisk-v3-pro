@@ -1,11 +1,12 @@
+// "USB" is the dongle, or the cable when it's plugged in (hid.swift).
 // Battery level for the menu-bar menu. Reads only, over whichever connection answers:
 //   Bluetooth: 05 81 00 01 → [raw], 05 85 00 01 → [charging]   (verified, BLUETOOTH_PLAN.md)
-//   Dongle:    07/80 → [0, raw],   07/84 → [0, charging]        (verified, probe/PHASE1.md)
+//   USB:       07/80 → [0, raw],   07/84 → [0, charging]        (verified, probe/PHASE1.md)
 // raw is 0–255; percent = raw / 255 × 100, the same as the web app.
 // Current DPI, also reads only:
 //   Bluetooth: 0B 84 01 00 → profile 1's DPI table [active, count, n × (id, xLo, xHi, yLo, yHi, 0, 0)];
 //              the active stage's X (there's no Bluetooth read of which profile is active)
-//   Dongle:    04/85 [00] → [00, xHi, xLo, yHi, yLo] (live settings)
+//   USB:       04/85 [00] → [00, xHi, xLo, yHi, yLo] (live settings)
 
 import AppKit
 
@@ -24,7 +25,7 @@ final class BatteryReader {
     if reading { return }
     reading = true
     started = Date()
-    if ble().canReach { readBle() } else { readDongle() }
+    if !RazerHid.cablePresent, ble().canReach { readBle() } else { readUsb() }
   }
 
   /// The mouse announced a new DPI (dpi.swift).
@@ -46,7 +47,7 @@ final class BatteryReader {
   private func readBle() {
     ble().exchange(key: [0x05, 0x81, 0x00, 0x01], payload: []) { r in
       guard case .success(let lvl) = r, lvl.status == 0x02, let raw = lvl.data.first else {
-        return DispatchQueue.main.async { self.readDongle() } // Bluetooth link up but no answer: try the dongle
+        return DispatchQueue.main.async { self.readUsb() } // Bluetooth link up but no answer: try USB
       }
       ble().exchange(key: [0x05, 0x85, 0x00, 0x01], payload: []) { c in
         var charging = false
@@ -62,7 +63,7 @@ final class BatteryReader {
     }
   }
 
-  private func readDongle() {
+  private func readUsb() {
     guard RazerHid.access == "granted" else { return finish(nil) }
     RazerHid.queue.async {
       var b: Battery?
@@ -70,7 +71,7 @@ final class BatteryReader {
         let ch = try? RazerHid.shared.send(RazerCommand(cls: 0x07, id: 0x84, size: 0x02, args: []))
         let d = try? RazerHid.shared.send(RazerCommand(cls: 0x04, id: 0x85, size: 0x07, args: [0x00]))
         let dpi = d.map { Int($0[1]) << 8 | Int($0[2]) }.flatMap { (100...30000).contains($0) ? $0 : nil }
-        b = Battery(percent: Self.percent(lvl[1]), charging: (ch?[1] ?? 0) != 0, dpi: dpi, via: "Dongle", at: Date())
+        b = Battery(percent: Self.percent(lvl[1]), charging: (ch?[1] ?? 0) != 0, dpi: dpi, via: RazerHid.shared.connection, at: Date())
       }
       DispatchQueue.main.async { self.finish(b) }
     }

@@ -436,3 +436,7 @@ writes Bluetooth can't do (brightness/buttons on 2–5, DPI, smart-reel) are ski
 - Real mouse per-app switching over the dongle (2026-12-05): TextEdit → 2, others → 1. TextEdit front → "Profile 2 (Dongle)", live stages 400–6400 (stage 3) ✓; Terminal front → "Profile 1 (Dongle)", live back to 1800–4500 (stage 4) ✓; stored profiles 1 and 2 unchanged ✓. Switching then turned off, rule removed.
 - Native window (2026-12-14, other Mac): dongle through the app. Save stages from the window, profile 2 stage 5 6400 → 6000 → 6400: "✓ DPI stages saved" both times; reads: only profile 2 changed, then restored; profile 1 and live unchanged ✓.
 - Live DPI (2026-12-22, dongle): each DPI-button press sends input report 05 = `05 02 xHi xLo yHi yLo …`; the app only listens (`launcher/dpi.swift`). Menu and overlay follow it, confirmed on the mouse ✓. Bluetooth not tested.
+- USB cable (2026-12-27, PID `0x00AA`): same interfaces and report sizes as the dongle; with the cable in, the dongle answers
+  firmware reads with status 4. All reads work through the app. Approved write over the cable: 04/06 profile 2 stage 5
+  6400 → 6000 → 6400, both read back ✓, profile 1 and live unchanged ✓. The app prefers the cable (`launcher/hid.swift`).
+  Live DPI over the cable: the same report 05 on each DPI-button press ✓. Falling back to the dongle on unplugging: not confirmed yet.

@@ -116,13 +116,14 @@ func handleApi(_ c: NWConnection, _ r: Request) {
     if let err = AppWatcher.shared.set(from: body) { return json("400 Bad Request", ["error": err]) }
     json("200 OK", AppWatcher.shared.state())
   case "/api/hid/status":
-    // Dongle reachability from this app (read-only: firmware + battery). {"request": true} shows the permission prompt.
+    // USB reachability (dongle or cable) from this app (read-only: firmware + battery). {"request": true} shows the permission prompt.
     if body["request"] as? Bool == true { RazerHid.requestAccess() }
     RazerHid.queue.async {
       var out: [String: Any] = ["access": RazerHid.access]
       do {
         let fw = try RazerHid.shared.send(RazerCommand(cls: 0x00, id: 0x81, size: 0x02, args: []))
         out["found"] = true
+        out["connection"] = RazerHid.shared.connection
         out["firmware"] = "\(fw[0]).\(fw[1])"
         if let b = try? RazerHid.shared.send(RazerCommand(cls: 0x07, id: 0x80, size: 0x02, args: [])) {
           out["battery"] = Int((Double(b[1]) / 255 * 100).rounded())
@@ -134,7 +135,7 @@ func handleApi(_ c: NWConnection, _ r: Request) {
       DispatchQueue.main.async { json("200 OK", out) }
     }
   case "/api/hid/exchange":
-    // One command to the dongle; RazerHid.allowed() decides (reads, plus writes only once verified).
+    // One command over USB (cable if plugged in, else dongle); RazerHid.allowed() decides (reads, plus writes only once verified).
     guard let cls = body["cls"] as? Int, let id = body["id"] as? Int, let size = body["size"] as? Int,
           (0...255).contains(cls), (0...255).contains(id), (0...80).contains(size),
           let args = hexBytes(body["args"] as? String ?? ""), args.count <= 80
@@ -142,7 +143,7 @@ func handleApi(_ c: NWConnection, _ r: Request) {
     let cmd = RazerCommand(cls: UInt8(cls), id: UInt8(id), size: UInt8(size), args: args)
     RazerHid.queue.async {
       let out: (String, [String: Any])
-      do { out = ("200 OK", ["args": toHex(try RazerHid.shared.send(cmd))]) }
+      do { out = ("200 OK", ["args": toHex(try RazerHid.shared.send(cmd)), "connection": RazerHid.shared.connection]) }
       catch HidError.refused(let why) { out = ("403 Forbidden", ["error": "refused: \(why)"]) }
       catch HidError.status(let st) { out = ("502 Bad Gateway", ["error": "mouse replied with status \(st)", "status": Int(st)]) }
       catch HidError.busy(let last) { out = ("503 Service Unavailable", ["error": "mouse not responding (asleep, off, or on Bluetooth?)", "busy": true, "detail": last]) }

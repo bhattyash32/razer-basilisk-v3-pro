@@ -17,7 +17,7 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 const $$ = <T extends HTMLElement = HTMLElement>(sel: string) => Array.from(document.querySelectorAll(sel)) as T[];
 
 /** What the UI needs from a mouse: the real WebHID device, or the simulator in demo mode. */
-interface Dev { name: string; tested: boolean; hid?: HIDDevice; transport?: 'usb' | 'bluetooth'; send(cmd: Command, label: string): Promise<Uint8Array>; close(): Promise<void>;
+interface Dev { name: string; tested: boolean; hid?: HIDDevice; transport?: 'usb' | 'bluetooth'; cable?: boolean; send(cmd: Command, label: string): Promise<Uint8Array>; close(): Promise<void>;
   /** Transports that can read/switch the active profile directly (Bluetooth `03 82` / `03 02`). */
   activeProfile?(): Promise<number>; setActiveProfile?(n: number): Promise<void> }
 
@@ -254,7 +254,8 @@ async function refresh() {
   // The dongle stays connected even when the mouse is off, asleep, or switched to Bluetooth; then nothing answers.
   // Battery is answered by the mouse itself, so a failed battery read means the mouse isn't reachable.
   const reachable = batt !== null;
-  $('#devsub').textContent = DEMO ? 'Demo · simulated mouse' : reachable ? connectedLabel() : 'Dongle connected · mouse not responding';
+  $('#devsub').textContent = DEMO ? 'Demo · simulated mouse' : reachable ? connectedLabel() : `${dev.cable ? 'Cable' : 'Dongle'} connected · mouse not responding`;
+  if (!DEMO) $('#model').textContent = dev.name; // the app may have moved between dongle and cable
   setReachable(reachable);
   $('#fw').textContent = fw ?? '—';
   $('#batt-pct').textContent = batt === null ? '—' : `${batt}%`;
@@ -531,7 +532,7 @@ async function createProfileFrom(from: number, to: number) {
   if (!(await ask({
     title: `Create profile ${to}?`,
     body: `It starts as a copy of profile ${from}: DPI stages, brightness and button mappings` +
-      (DEMO || dev.transport === 'bluetooth' ? ', and lighting colours.' : '. Lighting colours can\u2019t be read from a saved profile over the dongle, so they start at the default; set them in Lighting afterwards.') +
+      (DEMO || dev.transport === 'bluetooth' ? ', and lighting colours.' : '. Lighting colours can\u2019t be read from a saved profile over USB, so they start at the default; set them in Lighting afterwards.') +
       ' You can change it afterwards.',
     confirm: `Create profile ${to}`,
   }))) return;
@@ -580,7 +581,7 @@ async function exportProfiles() {
   profBusy = true;
   renderProfiles();
   try {
-    // Over the dongle the effect read returns the live colour instead of the profile's saved one, so colours are left out.
+    // Over USB the effect read returns the live colour instead of the profile's saved one, so colours are left out.
     const colours = DEMO || dev.transport === 'bluetooth';
     const b = await exportAll(send, dev.name, prof?.active ?? null, (t) => setStatus('prof', 'busy', t), colours);
     const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' }));
@@ -591,7 +592,7 @@ async function exportProfiles() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     const n = Object.keys(b.profiles).length;
     setStatus('prof', 'ok', `✓ Exported ${n} profile${n === 1 ? '' : 's'} to ${a.download}` +
-      (colours ? '' : '. Lighting colours aren\u2019t included over the dongle (connect over Bluetooth to back them up).'));
+      (colours ? '' : '. Lighting colours aren\u2019t included over USB (connect over Bluetooth to back them up).'));
   } catch (e) {
     setStatus('prof', 'bad', `✗ Export failed: ${(e as Error).message}`);
   } finally {
@@ -664,7 +665,7 @@ function setConnected(d: Dev | null) {
   else $$('section.view').forEach((s) => { s.hidden = true; });
 }
 
-function connectedLabel() { return dev?.transport === 'bluetooth' ? 'Connected · Bluetooth' : 'Connected · wireless'; }
+function connectedLabel() { return dev?.transport === 'bluetooth' ? 'Connected · Bluetooth' : dev?.cable ? 'Connected · USB cable' : 'Connected · wireless'; }
 
 /** Connect over Bluetooth through the Mouse Control app's bridge. Returns false (with a banner) when that isn't possible. */
 async function connectBluetooth(quiet = false): Promise<boolean> {
@@ -674,7 +675,7 @@ async function connectBluetooth(quiet = false): Promise<boolean> {
   if (quiet && !st?.connected) return false;
   if (!st) {
     banner('Your mouse is on Bluetooth. Bluetooth settings go through the Mouse Control app: open it (it opens this page), ' +
-      'then click Connect again. Or plug in the HyperSpeed dongle and set the switch under the mouse to HyperSpeed.');
+      'then click Connect again. Or connect the mouse with its USB cable, or plug in the HyperSpeed dongle and set the switch under the mouse to HyperSpeed.');
     return false;
   }
   if (st.bluetooth !== 'on') {
@@ -688,33 +689,33 @@ async function connectBluetooth(quiet = false): Promise<boolean> {
     return false;
   }
   setConnected(bleDevice(bridgeExchange, log, 'Basilisk V3 Pro'));
-  banner('Connected over Bluetooth. You can change DPI stages, sleep, lighting and button mappings; a few settings need the HyperSpeed dongle.');
+  banner('Connected over Bluetooth. You can change DPI stages, sleep, lighting and button mappings; a few settings need the HyperSpeed dongle or the USB cable.');
   await refresh();
   return true;
 }
 
 /**
- * No WebHID here (the Mouse Control app's own window, Safari, Firefox): use the dongle through the app if the mouse
+ * No WebHID here (the Mouse Control app's own window, Safari, Firefox): use USB (cable or dongle) through the app if the mouse
  * answers there, else Bluetooth through the app. `prompt` lets macOS ask for Input Monitoring (only after a click).
  */
 async function connectViaApp(prompt: boolean): Promise<boolean> {
   const st = await hidBridgeStatus(prompt);
   if (!st) return connectBluetooth(!prompt); // app not running: the Bluetooth path explains what to do
   if (st.found && st.battery != null) {
-    setConnected(hidBridgeDevice(log, 'Basilisk V3 Pro'));
+    setConnected(hidBridgeDevice(log, 'Basilisk V3 Pro', st.connection));
     await refresh();
     return true;
   }
   if (await connectBluetooth(true)) return true;
   if (st.found) { // dongle there but the mouse isn't answering it (asleep / off): show that, with its retry
-    setConnected(hidBridgeDevice(log, 'Basilisk V3 Pro'));
+    setConnected(hidBridgeDevice(log, 'Basilisk V3 Pro', st.connection));
     await refresh();
     return true;
   }
   banner(st.access !== 'granted'
-    ? 'To use the HyperSpeed dongle, Mouse Control needs Input Monitoring: System Settings \u2192 Privacy & Security \u2192 ' +
+    ? 'To use the HyperSpeed dongle or the USB cable, Mouse Control needs Input Monitoring: System Settings \u2192 Privacy & Security \u2192 ' +
       'Input Monitoring \u2192 turn on Mouse Control, then quit and reopen it. Over Bluetooth it works without that.'
-    : 'No mouse found. Plug in the HyperSpeed dongle and set the switch under the mouse to HyperSpeed, or connect it over Bluetooth.');
+    : 'No mouse found. Connect the mouse with its USB cable, plug in the HyperSpeed dongle and set the switch under the mouse to HyperSpeed, or connect it over Bluetooth.');
   return false;
 }
 

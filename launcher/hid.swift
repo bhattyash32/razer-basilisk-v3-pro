@@ -1,5 +1,6 @@
-// Dongle (HyperSpeed, USB 1532:00AB) access from the Mouse Control app, for per-app switching when the browser isn't
-// open. Same 90-byte feature-report protocol as web/src/protocol.ts (verified in probe/PHASE1.md / PHASE2.md):
+// USB access from the Mouse Control app: the HyperSpeed dongle (1532:00AB) and the mouse on its cable (1532:00AA). Both
+// have the same interfaces. With the cable in, the mouse answers there and the dongle replies status 4, so the cable wins.
+// Same 90-byte feature-report protocol as web/src/protocol.ts (verified in probe/PHASE1.md / PHASE2.md):
 //   [0] status [1] txn 1f [2..3] 0 [4] 0 [5] size [6] class [7] id [8..87] args [88] CRC = XOR 2..87 [89] 0
 // Safety: `allowed(_:)` is the only gate. Reads (id bit 7 set) are allowed; writes only in the exact formats verified on
 // this mouse (the same set the web app sends). Never 06/0A (reset flash), bootloader, or 05/08.
@@ -13,8 +14,8 @@ enum HidError: Error, CustomStringConvertible {
   case notFound, openFailed(Int32), refused(String), io(Int32), busy(String), mismatch, status(UInt8)
   var description: String {
     switch self {
-    case .notFound: return "dongle not found"
-    case .openFailed(let r): return "couldn't open the dongle (\(String(format: "0x%08x", r)))"
+    case .notFound: return "no dongle or USB cable found"
+    case .openFailed(let r): return "couldn't open the mouse over USB (\(String(format: "0x%08x", r)))"
     case .refused(let s): return "refused: \(s)"
     case .io(let r): return "USB error \(String(format: "0x%08x", r))"
     case .busy(let last): return "mouse stayed busy (asleep, off, or on Bluetooth?) last reply: \(last)"
@@ -25,7 +26,7 @@ enum HidError: Error, CustomStringConvertible {
 }
 
 final class RazerHid {
-  static let VID = 0x1532, PIDS = [0x00AB]
+  static let VID = 0x1532, DONGLE = 0x00AB, CABLE = 0x00AA
   static let LEN = 90
 
   /// macOS only lets an app open a mouse's HID interface with Input Monitoring permission.
@@ -39,12 +40,25 @@ final class RazerHid {
   /// Shows the system prompt once (and lists the app under Input Monitoring). Returns true if already granted.
   @discardableResult static func requestAccess() -> Bool { IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
 
-  /// All dongle I/O runs on this queue (IOHID calls block).
+  /// The mouse is plugged in with its cable (needs no permission; doesn't open anything).
+  static var cablePresent: Bool {
+    let match = IOServiceMatching(kIOHIDDeviceKey) as NSMutableDictionary
+    match[kIOHIDVendorIDKey] = VID
+    match[kIOHIDProductIDKey] = CABLE
+    let s = IOServiceGetMatchingService(kIOMainPortDefault, match)
+    if s != 0 { IOObjectRelease(s) }
+    return s != 0
+  }
+
+  /// All USB I/O runs on this queue (IOHID calls block).
   static let queue = DispatchQueue(label: "mousecontrol.hid")
   static let shared = RazerHid()
 
   private var manager: IOHIDManager?
   private var device: IOHIDDevice?
+  private var pid = 0
+  /// How the open device is connected, for labels.
+  var connection: String { pid == RazerHid.CABLE ? "USB cable" : "Dongle" }
 
   /// Is this command allowed to be sent from the app? Returns why not, or nil.
   /// Reads are allowed. Writes: exactly the formats the web app sends, each verified on this mouse over WebHID
@@ -114,19 +128,21 @@ final class RazerHid {
     return r
   }
 
-  /// Finds the dongle's control interface (Generic Desktop / Mouse collection with a 90-byte feature report).
+  /// Finds the control interface (Generic Desktop / Mouse collection with a 90-byte feature report) of the cable if it's
+  /// plugged in, else of the dongle. Checked on every call, so plugging the cable in or out is followed.
   func open() throws {
-    if device != nil { return }
+    let want = RazerHid.cablePresent ? RazerHid.CABLE : RazerHid.DONGLE
+    if device != nil, pid == want { return }
+    close()
     let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-    IOHIDManagerSetDeviceMatchingMultiple(m, RazerHid.PIDS.map {
-      [kIOHIDVendorIDKey: RazerHid.VID, kIOHIDProductIDKey: $0, kIOHIDDeviceUsagePageKey: 0x01, kIOHIDDeviceUsageKey: 0x02] as CFDictionary
-    } as CFArray)
+    IOHIDManagerSetDeviceMatching(m, [kIOHIDVendorIDKey: RazerHid.VID, kIOHIDProductIDKey: want,
+                                      kIOHIDDeviceUsagePageKey: 0x01, kIOHIDDeviceUsageKey: 0x02] as CFDictionary)
     let set = IOHIDManagerCopyDevices(m) as? Set<IOHIDDevice> ?? []
     guard let d = set.first(where: { (IOHIDDeviceGetProperty($0, kIOHIDMaxFeatureReportSizeKey as CFString) as? Int ?? 0) >= RazerHid.LEN })
     else { throw HidError.notFound }
     let r = IOHIDDeviceOpen(d, IOOptionBits(kIOHIDOptionsTypeNone)) // shared, not seized: Chrome can use it too
     guard r == kIOReturnSuccess else { throw HidError.openFailed(r) }
-    manager = m; device = d
+    manager = m; device = d; pid = want
   }
 
   func close() {

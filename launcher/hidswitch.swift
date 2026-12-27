@@ -1,4 +1,4 @@
-// Per-app switching over the dongle. USB has no "make profile N active" command (only the bottom button does it), so
+// Per-app switching over USB (dongle or cable). USB has no "make profile N active" command (only the bottom button does it), so
 // a switch loads stored profile N's settings into the live layer (profile byte 00) instead — what Synapse calls
 // "on-the-fly" settings. The live layer isn't saved: after the mouse restarts it runs its own active profile again.
 //
@@ -12,15 +12,15 @@
 import Foundation
 
 final class HidSwitcher: ProfileSwitcher {
-  let name = "Dongle"
+  var name: String { RazerHid.cablePresent ? "USB cable" : "Dongle" }
   static let BUTTONS: [UInt8] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x09, 0x0A, 0x34, 0x35, 0x6A, 0x60, 0x0F, 0x0E]
   static let LEDS: [UInt8] = [0x01, 0x04, 0x0A]
 
-  /// While a switch runs the dongle queue is busy for a few seconds; the page polls `available`, so don't wait on it.
+  /// While a switch runs the USB queue is busy for a few seconds; the page polls `available`, so don't wait on it.
   private var busy = false
   private var lastOpen = false
 
-  /// Can open the dongle (permission granted, dongle plugged in). Whether the mouse answers is found out by the switch.
+  /// Can open the mouse over USB (permission granted, dongle or cable plugged in). Whether the mouse answers is found out by the switch.
   var available: Bool {
     guard RazerHid.access == "granted" else { return false }
     if busy { return lastOpen }

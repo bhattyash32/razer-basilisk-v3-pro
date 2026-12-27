@@ -1,7 +1,7 @@
 # Mouse Control for the Razer Basilisk V3 Pro (macOS)
 
-A small Mac app that replaces Razer Synapse for the **Basilisk V3 Pro**. It works over the **HyperSpeed dongle** and over
-**Bluetooth**. Everything runs on your Mac: no account, no cloud, no background services from Razer.
+A small Mac app that replaces Razer Synapse for the **Basilisk V3 Pro**. It works over the **HyperSpeed dongle**, the
+**USB cable** and **Bluetooth**. Everything runs on your Mac: no account, no cloud, no background services from Razer.
 
 > Not affiliated with or endorsed by Razer. Use at your own risk. It never sends firmware, bootloader or reset commands.
 
@@ -35,11 +35,11 @@ These screenshots are from demo mode (`?demo`), which uses a simulated mouse.
 |---|---|
 | **HyperSpeed wireless dongle** | ✓ Yes |
 | **Bluetooth** | ✓ Yes, through the Mouse Control app |
-| **USB cable (wired)** | ✗ Not yet. The mouse charges over the cable, but the app can't reach its settings that way. Use the dongle or Bluetooth. |
+| **USB cable (wired)** | ✓ Yes. When the cable is plugged in the app uses it, even if the dongle is connected too. |
 
 What each connection can change:
 
-| Feature | Dongle | Bluetooth |
+| Feature | Dongle or USB cable | Bluetooth |
 |---|---|---|
 | Battery level and charging | ✓ | ✓ |
 | DPI stages (5 stages, active stage) and sleep timer | ✓ | ✓ |
@@ -64,7 +64,7 @@ What each connection can change:
    xattr -dr com.apple.quarantine "/Applications/Mouse Control.app"
    ```
 4. Quit Razer Synapse if it's installed. Don't run both at once.
-5. For the dongle: go to **System Settings → Privacy & Security → Input Monitoring**, turn on **Mouse Control**, then
+5. For the dongle or the USB cable: go to **System Settings → Privacy & Security → Input Monitoring**, turn on **Mouse Control**, then
    quit and reopen it. Bluetooth works without this.
 
 Requires macOS 13 or later, on Apple Silicon or Intel.
@@ -72,7 +72,7 @@ Requires macOS 13 or later, on Apple Silicon or Intel.
 SHA-256 of `Mouse Control.dmg`:
 
 ```
-2c4ee9f3b824399aaf90477e80e9ada25204ba7e8d6e9fdf67c2a2ca7b4d9d1d
+fdcc59038724985d80470c4615d27f827dc32bf93b5ffd0c2663cda9b366ca84
 ```
 
 Check your download with `shasum -a 256 "Mouse Control.dmg"`.
@@ -99,7 +99,7 @@ and writes `release/Mouse Control.dmg`. See [launcher/README.md](launcher/README
 | Folder | Contents |
 |---|---|
 | `web/` | The settings UI (TypeScript and Vite), the USB protocol and the Bluetooth translation, with tests. It also runs in Chrome over WebHID: see [web/README.md](web/README.md). |
-| `launcher/` | The Mac app (Swift). It has the window, the menu-bar icon, the dongle and Bluetooth bridges, per-app switching and open at login. |
+| `launcher/` | The Mac app (Swift). It has the window, the menu-bar icon, the USB (dongle and cable) and Bluetooth bridges, per-app switching and open at login. |
 | `probe/` | Scripts and notes used to work out and verify the protocol (`PHASE*.md`). |
 | `release/` | The built DMG. |
 | `BLUETOOTH_PLAN.md` | How Bluetooth support was worked out and verified. |

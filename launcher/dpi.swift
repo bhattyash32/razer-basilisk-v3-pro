@@ -30,6 +30,7 @@ final class DpiWatcher {
     let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
     IOHIDManagerSetDeviceMatchingMultiple(m, [
       [kIOHIDVendorIDKey: 0x1532, kIOHIDProductIDKey: 0x00AB], // HyperSpeed dongle
+      [kIOHIDVendorIDKey: 0x1532, kIOHIDProductIDKey: 0x00AA], // USB cable
       [kIOHIDVendorIDKey: 0x068E, kIOHIDProductIDKey: 0x00AC], // Bluetooth
     ] as CFArray)
     let me = Unmanaged.passUnretained(self).toOpaque()
@@ -46,7 +47,7 @@ final class DpiWatcher {
 
   private func added(_ d: IOHIDDevice) {
     let size = IOHIDDeviceGetProperty(d, kIOHIDMaxInputReportSizeKey as CFString) as? Int ?? 0
-    // The dongle has several interfaces; the one with report 05 is the only one with reports over 8 bytes.
+    // The dongle and the cable have several interfaces; the one with report 05 is the only one with reports over 8 bytes.
     let usb = IOHIDDeviceGetProperty(d, kIOHIDTransportKey as CFString) as? String == "USB"
     guard open[d] == nil, size > 8 || (!usb && size >= 6) else { return }
     let r = IOHIDDeviceOpen(d, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -60,7 +61,8 @@ final class DpiWatcher {
       Unmanaged<DpiWatcher>.fromOpaque(ctx!).takeUnretainedValue().report(id, Array(UnsafeBufferPointer(start: p, count: n)))
     }, Unmanaged.passUnretained(self).toOpaque())
     IOHIDDeviceScheduleWithRunLoop(d, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-    dpiLog.notice("listening for DPI changes (\(usb ? "dongle" : "Bluetooth", privacy: .public))")
+    let cable = IOHIDDeviceGetProperty(d, kIOHIDProductIDKey as CFString) as? Int == RazerHid.CABLE
+    dpiLog.notice("listening for DPI changes (\(usb ? (cable ? "USB cable" : "dongle") : "Bluetooth", privacy: .public))")
   }
 
   private func removed(_ d: IOHIDDevice) {

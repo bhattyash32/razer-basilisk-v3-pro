@@ -153,7 +153,7 @@ export function planImport(b: Backup, enabled: number[], canCreate: boolean): Im
   for (const p of Object.keys(b.profiles).map(Number).sort()) {
     if (enabled.includes(p)) plan.overwrite.push(p);
     else if (canCreate) plan.create.push(p);
-    else plan.skip.push({ p, why: 'not on the mouse, and profiles can only be created over the HyperSpeed dongle' });
+    else plan.skip.push({ p, why: 'not on the mouse, and profiles can only be created over the HyperSpeed dongle or the USB cable' });
   }
   plan.untouched = enabled.filter((p) => !(String(p) in b.profiles));
   return plan;

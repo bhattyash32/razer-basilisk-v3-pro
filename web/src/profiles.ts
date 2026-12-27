@@ -80,7 +80,7 @@ export async function createCopy(send: Send, from: number, to: number, progress:
   await send(set.smartReel(reel, to), `SET smart-reel p${to}`);
   step(`smart-reel ${reel ? 'on' : 'off'}`, parse.flag(await send(get.smartReel(to), `verify smart-reel p${to}`)) === reel);
 
-  if (!colours) step('lighting colours', true, 'not copied over the dongle; set them in Lighting');
+  if (!colours) step('lighting colours', true, 'not copied over USB; set them in Lighting');
   for (const { led, name } of LEDS) {
     if (colours) { // brightness below is copied either way
       const eff = parse.effect(await send(get.effect(led, from), `effect ${name} p${from}`));

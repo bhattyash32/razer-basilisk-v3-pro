@@ -1,6 +1,7 @@
 # Mouse Control (web UI)
 
-A WebHID control panel for the Razer Basilisk V3 Pro. It is tested on the HyperSpeed dongle, PID `0x00AB`. It talks to the
+A WebHID control panel for the Razer Basilisk V3 Pro. It is tested on the HyperSpeed dongle, PID `0x00AB`; the USB cable,
+PID `0x00AA`, is tested through the Mouse Control app only. It talks to the
 mouse's 90-byte control report directly from Chrome; no bridge is needed.
 
 ```bash

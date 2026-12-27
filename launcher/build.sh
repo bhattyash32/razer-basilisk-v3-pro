@@ -41,8 +41,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>MouseControl</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSUIElement</key><true/>
@@ -75,7 +75,7 @@ Mouse Control isn't signed with a paid Apple Developer ID, so the first time you
    (Or in Terminal: xattr -dr com.apple.quarantine "/Applications/Mouse Control.app")
 
 Then quit Razer Synapse if it's installed. Mouse Control opens its window and connects to the mouse.
-For the HyperSpeed dongle it needs Input Monitoring: System Settings > Privacy & Security > Input Monitoring >
+For the HyperSpeed dongle or the USB cable it needs Input Monitoring: System Settings > Privacy & Security > Input Monitoring >
 turn on Mouse Control, then quit and reopen it. (Bluetooth works without it.)
 TXT
 hdiutil create -quiet -volname "Mouse Control" -srcfolder "$DMG_SRC" -ov -format UDZO "release/Mouse Control.dmg"

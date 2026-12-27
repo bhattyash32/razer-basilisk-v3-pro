@@ -5,11 +5,11 @@ its own window with the settings, and keeps a menu-bar icon. The interface is se
 works only on that Mac, never from the network. Nothing else (Chrome, Node, Python, Synapse) needs to be installed.
 
 What it does besides showing the window:
-- **Dongle access**: the window uses Apple's web view, which can't reach USB devices, so the app talks to the
-  HyperSpeed dongle for it.
+- **USB access**: the window uses Apple's web view, which can't reach USB devices, so the app talks to the
+  HyperSpeed dongle, or to the mouse on its USB cable, for it.
 - **Bluetooth bridge**: Chrome can't reach the mouse's settings over Bluetooth, so the app relays them.
 - **Switch profile by app**: changes the mouse's profile when you switch apps, even with the browser closed.
-  Works over Bluetooth and over the HyperSpeed dongle.
+  Works over Bluetooth, the HyperSpeed dongle and the USB cable.
 
 ## Build (on this Mac)
 
@@ -40,7 +40,7 @@ launch on other Macs (see step 3 below).
    appears in the menu bar; it connects to the mouse by itself (or click **Connect**).
 5. Permissions macOS asks for, once:
    - **Bluetooth**: the first time the mouse is used over Bluetooth. Allow it.
-   - **Input Monitoring**: needed for the **dongle** (macOS only lets an app talk to a mouse's USB interface with
+   - **Input Monitoring**: needed for the **dongle and the USB cable** (macOS only lets an app talk to a mouse's USB interface with
      it). Without it the window can still use the mouse over Bluetooth. Clicking **Connect** (or turning on **Switch profile by app**) shows the prompt once; open **System
      Settings → Privacy & Security → Input Monitoring**, turn **Mouse Control** on, then quit and reopen the app.
      The app never records input; it only sends Razer settings commands.
@@ -60,11 +60,11 @@ Chrome, Edge or Brave instead; there the browser talks to the dongle itself and 
   Turn it off with **Open at Login** in the menu-bar menu.
 - **Window**: closing it leaves the app running in the menu bar (and removes its Dock icon); **Open Mouse Control**
   brings it back. Quit with ⌘Q or from the menu-bar icon.
-- **Menu-bar icon**: shows the battery level and the current DPI (read when you open the menu, over Bluetooth or the dongle), the app in front, the last profile switch, a **Switch profile by app** toggle,
+- **Menu-bar icon**: shows the battery level and the current DPI (read when you open the menu, over Bluetooth, the dongle or the cable), the app in front, the last profile switch, a **Switch profile by app** toggle,
   **Choose apps…**, **Open Mouse Control** and **Quit**. The app has no Dock icon.
 - **Live DPI**: the mouse announces DPI changes itself, so the menu updates at once and nothing is polled. A small overlay
   shows the new DPI in the bottom-right corner for 2 seconds; **Show DPI on Screen** in the menu turns it off. Over the
-  dongle this needs Input Monitoring.
+  dongle or the cable this needs Input Monitoring.
 - **Apps page** (in the UI): turn switching on, pick a profile per app, and one for every other app. Rules are kept in
   `~/Library/Application Support/Mouse Control/app-profiles.json`.
 - **Profiles page**: list, detect the active profile, create a profile as a copy, delete, and **Make active** (Bluetooth).
@@ -74,11 +74,12 @@ Chrome, Edge or Brave instead; there the browser talks to the dongle itself and 
 - To update: rebuild on this Mac and replace the app on the other one. With the same signing certificate the
   permissions carry over; otherwise remove Mouse Control from Input Monitoring and allow it again.
 
-### Bluetooth vs. dongle
+### Bluetooth vs. USB (dongle or cable)
 
-A USB cable connection isn't supported yet (the cable only charges the mouse); use the dongle or Bluetooth.
+The cable works like the dongle. While it's plugged in the mouse answers only there (the dongle replies "no mouse"), so
+the app uses the cable first and the dongle otherwise, checking on every command.
 
-| | Dongle (HyperSpeed) | Bluetooth (through the app) |
+| | Dongle (HyperSpeed) or USB cable | Bluetooth (through the app) |
 |---|---|---|
 | DPI stages, sleep timer | ✓ | ✓ |
 | Current DPI, add/remove stage, polling rate, scroll wheel | ✓ | — |
@@ -87,14 +88,14 @@ A USB cable connection isn't supported yet (the cable only charges the mouse); u
 | Create / delete profiles | ✓ | — |
 | Make a profile active | bottom button on the mouse | ✓ ("Make active") |
 | Switch profile by app | loads the profile's DPI stages, brightness and buttons into the **live** settings (not colours; not kept after the mouse restarts) | real profile switch |
-| Export colours | — (the dongle reports the live colour, not the saved one) | ✓ |
+| Export colours | — (over USB the mouse reports the live colour, not the saved one) | ✓ |
 
 ## Safety
 
 - The app answers only this Mac (`127.0.0.1`), checks the Host header, accepts only JSON POSTs from pages on
   `127.0.0.1:47811` (and the dev server `127.0.0.1:5173`).
 - Every command goes through an allowlist of formats verified on this mouse: `launcher/ble.swift` (Bluetooth) and
-  `launcher/hid.swift` (dongle). Dongle writes are limited to the exact formats the page uses, each verified on this
+  `launcher/hid.swift` (USB). USB writes are limited to the exact formats the page uses, each verified on this
   mouse, with value ranges checked; the build tests that list against every write the page can build.
 - Never sent: firmware/bootloader and reset-flash commands (USB `06/0A`, `00/03`, `00/04`, `05/08`; Bluetooth
   `01 02 00 00`). Left click on the normal layer can't be remapped away from left click.
